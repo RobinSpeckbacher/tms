@@ -3,6 +3,7 @@ import { tool, type InferUITools, type UIMessage } from "ai";
 import { z } from "zod";
 import type { Unternehmen } from "@/hooks/useUnternehmen";
 import { auftragEntwurfSchema, normalizeFirmenname } from "./auftragEntwurf";
+import { ensureStandardKnowledge } from "./standard/ensure";
 import { searchKnowledgeDocuments } from "./vector";
 
 export interface SendungTreffer {
@@ -37,9 +38,10 @@ async function findKunden(
 
 /**
  * Tools of the chat assistant. All of them only read. Creating a shipment is
- * left to the user, who confirms the draft card in the chat.
+ * left to the user, who confirms the draft card in the chat. `supabase` must
+ * carry the user's token, so that they only find what they may see.
  */
-export function createChatTools(supabase: SupabaseClient) {
+export function createChatTools(supabase: SupabaseClient, tenantId: string) {
   return {
     wissen_suchen: tool({
       strict: true,
@@ -49,7 +51,8 @@ export function createChatTools(supabase: SupabaseClient) {
         frage: z.string().describe("Eigenständige Suchanfrage auf Deutsch"),
       }),
       execute: async ({ frage }) => {
-        const documents = await searchKnowledgeDocuments(frage);
+        await ensureStandardKnowledge();
+        const documents = await searchKnowledgeDocuments(tenantId, frage);
         return {
           treffer: documents.map((d) => ({
             titel: d.title,

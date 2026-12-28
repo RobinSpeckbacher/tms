@@ -13,8 +13,9 @@ import VorlagenSlideOver from "./components/VorlagenSlideOver";
 import { OpenShipmentCard } from "./dashboard-view/OpenShipmentCard";
 import { DashboardShipmentsPanelHeader } from "./dashboard-view/DashboardShipmentsPanelHeader";
 import { DashboardSelectionToolbar } from "./dashboard-view/DashboardSelectionToolbar";
-import { LayoutGrid, List, TriangleAlert } from "lucide-react";
+import { Eye, LayoutGrid, List, TriangleAlert } from "lucide-react";
 import Button from "@mui/joy/Button";
+import { useDepartment } from "@/components/providers/DepartmentProvider";
 import { useDialog } from "@/hooks/useDialog";
 import { useTrucks, type Truck } from "@/hooks/useTrucks";
 import {
@@ -28,7 +29,14 @@ import {
   useAssignSendung,
   useUnassignSendung,
 } from "@/hooks/useTruckSendungen";
-import { useRelationen, useCreateRelation } from "@/hooks/useRelationen";
+import {
+  useRelationen,
+  useCreateRelation,
+  useDeleteRelation,
+  useUpdateRelation,
+  type Relation,
+  type RelationInput,
+} from "@/hooks/useRelationen";
 import {
   useVorlagen,
   useGenerateRecurringSendungen,
@@ -52,7 +60,14 @@ function getISOWeek(dateStr: string): number {
   return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
 }
 
+/** Starts afresh for each department, so nothing of another one stays open. */
 export function DashboardView() {
+  const { scope } = useDepartment();
+  return <Dashboard key={scope} />;
+}
+
+function Dashboard() {
+  const { canWrite, createBlockedReason } = useDepartment();
   const { user } = useUser();
   const firstLastName = [user?.firstName, user?.lastName]
     .filter((value): value is string => Boolean(value))
@@ -146,6 +161,8 @@ export function DashboardView() {
   const { data: relationen = [], isLoading: relationenLoading } =
     useRelationen();
   const createRelation = useCreateRelation();
+  const updateRelation = useUpdateRelation();
+  const deleteRelation = useDeleteRelation();
   const { data: vorlagen = [], isLoading: isVorlagenLoading } = useVorlagen();
   const { data: truckVorlagen = [], isLoading: isTruckVorlagenLoading } =
     useTruckVorlagen();
@@ -158,6 +175,7 @@ export function DashboardView() {
   const truckGenerationHasRunRef = useRef(false);
 
   useEffect(() => {
+    if (createBlockedReason !== null) return;
     if (isVorlagenLoading || standaloneSendungenGenerationHasRunRef.current)
       return;
     standaloneSendungenGenerationHasRunRef.current = true;
@@ -171,9 +189,10 @@ export function DashboardView() {
       generateStandaloneSendungen.mutate(activeStandaloneVorlagen);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isVorlagenLoading]);
+  }, [isVorlagenLoading, createBlockedReason]);
 
   useEffect(() => {
+    if (createBlockedReason !== null) return;
     if (isTruckVorlagenLoading || truckGenerationHasRunRef.current) return;
     truckGenerationHasRunRef.current = true;
     const activeTruckVorlagen = truckVorlagen.filter(
@@ -184,7 +203,7 @@ export function DashboardView() {
       generateTrucksWithShipments.mutate(activeTruckVorlagen);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isTruckVorlagenLoading]);
+  }, [isTruckVorlagenLoading, createBlockedReason]);
 
   // Pre-index for O(1) lookups in derived memos
   const sendungenById = useMemo(
@@ -246,6 +265,12 @@ export function DashboardView() {
   // ── Handlers ──────────────────────────────────────────────────────────
 
   const handleDropSendung = (truckId: string, sendungId: string) => {
+    const sendung = sendungenById.get(sendungId);
+    if (!canWrite || sendung === undefined) return;
+    if (sendung.department_id !== trucksById.get(truckId)?.department_id) {
+      toast.error("Sendung und LKW gehören zu verschiedenen Abteilungen");
+      return;
+    }
     assignSendung.mutate(
       { truckId, sendungId },
       {
@@ -290,18 +315,41 @@ export function DashboardView() {
     });
   };
 
-  const handleCreateRelation = (
-    nummer: string,
-    name: string,
-    farbe: string,
+  const handleSaveRelation = (
+    input: RelationInput,
+    id: string | null,
+    onSaved: () => void,
   ) => {
-    createRelation.mutate(
-      { nummer, name, farbe },
-      {
-        onSuccess: () => toast.success("Relation erstellt"),
-        onError: () => toast.error("Fehler beim Erstellen"),
+    const callbacks = {
+      onSuccess: () => {
+        toast.success(id === null ? "Relation erstellt" : "Relation gespeichert");
+        onSaved();
       },
+      onError: (error: unknown) =>
+        toast.error(
+          (error as { code?: string }).code === "23505"
+            ? `Die Nummer ${input.nummer} gibt es in dieser Abteilung schon`
+            : "Fehler beim Speichern",
+        ),
+    };
+    if (id === null) createRelation.mutate(input, callbacks);
+    else updateRelation.mutate({ id, ...input }, callbacks);
+  };
+
+  const handleDeleteRelation = (relation: Relation) => {
+    // Trucks are shown in the row of their relation and would disappear.
+    const isUsed = [...trucks, ...truckVorlagen].some(
+      (item) => item.relation_id === relation.id,
     );
+    if (isUsed) {
+      toast.error("Dieser Relation sind noch LKW oder LKW-Pläne zugeordnet");
+      return;
+    }
+    if (!window.confirm(`Relation "${relation.name}" löschen?`)) return;
+    deleteRelation.mutate(relation.id, {
+      onSuccess: () => toast.success("Relation gelöscht"),
+      onError: () => toast.error("Fehler beim Löschen"),
+    });
   };
 
   const handleCreateTruck = () => {
@@ -347,6 +395,12 @@ export function DashboardView() {
               Sendungen
             </button>
           </div>
+          {!canWrite && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
+              <Eye className="h-3.5 w-3.5" />
+              Nur Lesezugriff
+            </span>
+          )}
         </div>
 
         {/* ── Content area (fixed height, only this swaps) ── */}
@@ -496,7 +550,8 @@ export function DashboardView() {
                     truckSendungenMap={truckSendungenMap}
                     onDropSendung={handleDropSendung}
                     onUnassignSendung={handleUnassignSendung}
-                    onCreateRelation={handleCreateRelation}
+                    onSaveRelation={handleSaveRelation}
+                    onDeleteRelation={handleDeleteRelation}
                     onCreateTruck={handleCreateTruck}
                     onTruckClick={handleTruckClick}
                     isLoading={isDataLoading}

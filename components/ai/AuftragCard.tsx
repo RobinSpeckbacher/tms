@@ -8,6 +8,7 @@ import Option from "@mui/joy/Option";
 import Select from "@mui/joy/Select";
 import { toast } from "react-toastify";
 import PlzOrtInput from "@/components/common/PlzOrtInput";
+import { useDepartment } from "@/components/providers/DepartmentProvider";
 import UnternehmenAutocomplete from "@/components/common/UnternehmenAutocomplete";
 import { useCreateSendung } from "@/hooks/useSendungen";
 import type { Unternehmen } from "@/hooks/useUnternehmen";
@@ -62,6 +63,8 @@ export function AuftragCard({
   const [kunde, setKunde] = useState<Unternehmen | null>(pruefung.kunde);
   const [showProblems, setShowProblems] = useState(false);
   const createSendung = useCreateSendung();
+  const { access, scope, createBlockedReason } = useDepartment();
+  const departmentName = access.departments.find((d) => d.id === scope)?.name;
 
   if (createdReferenz !== undefined) {
     return (
@@ -233,9 +236,13 @@ export function AuftragCard({
         </p>
       )}
 
+      <p className="text-xs text-[#57688e]">
+        {createBlockedReason ?? `Wird in der Abteilung „${departmentName}“ angelegt.`}
+      </p>
       <Button
         size="sm"
         fullWidth
+        disabled={createBlockedReason !== null}
         loading={createSendung.isPending}
         onClick={handleCreate}
         sx={{ bgcolor: "#155dfc", "&:hover": { bgcolor: "#1250d4" } }}

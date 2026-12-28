@@ -245,13 +245,14 @@ export function useTruckVorlageFormState() {
       linked_sendung_vorlage_ids: Array.from(linkedSendungVorlageIds),
     };
 
-    function triggerGeneration(savedId: string) {
+    function triggerGeneration(saved: TruckVorlageRow) {
       const linkedVorlagen = sendungVorlagen.filter((vorlage) =>
         linkedSendungVorlageIds.has(vorlage.id),
       );
       const fullVorlage: TruckVorlageRow = {
         ...(payload as Omit<typeof payload, "linked_sendung_vorlage_ids">),
-        id: savedId,
+        id: saved.id,
+        department_id: saved.department_id,
         fraechter: truckFraechter
           ? {
               id: truckFraechter.id,
@@ -285,9 +286,9 @@ export function useTruckVorlageFormState() {
       updateTruckVorlage.mutate(
         { id: editingTruckVorlageId, ...payload },
         {
-          onSuccess: () => {
+          onSuccess: (savedVorlage) => {
             onSuccess();
-            triggerGeneration(editingTruckVorlageId);
+            triggerGeneration(savedVorlage);
           },
           onError: () => toast.error("Fehler beim Speichern"),
         },
@@ -296,7 +297,7 @@ export function useTruckVorlageFormState() {
       createTruckVorlage.mutate(payload, {
         onSuccess: (savedVorlage) => {
           onSuccess();
-          triggerGeneration(savedVorlage.id);
+          triggerGeneration(savedVorlage);
         },
         onError: () => toast.error("Fehler beim Speichern"),
       });

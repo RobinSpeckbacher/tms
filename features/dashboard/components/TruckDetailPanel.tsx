@@ -16,6 +16,7 @@ import {
   Loader2,
   AlertTriangle,
 } from "lucide-react";
+import { useDepartment } from "@/components/providers/DepartmentProvider";
 import type { Truck } from "@/hooks/useTrucks";
 import type { SendungRow } from "@/hooks/useSendungen";
 import { generateCmrPdf } from "@/services/cmrService";
@@ -132,6 +133,7 @@ function TruckDetailPanelInner({
   onUnassignSendung: (sendungId: string) => void;
   onDropSendung: (truckId: string, sendungId: string) => void;
 }) {
+  const { canWrite } = useDepartment();
   const [cmrLoading, setCmrLoading] = useState(false);
 
   const handleGenerateCmr = async () => {
@@ -157,7 +159,7 @@ function TruckDetailPanelInner({
         onClick={(e) => e.stopPropagation()}
         onDragOver={(e) => {
           e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
+          e.dataTransfer.dropEffect = canWrite ? "move" : "none";
         }}
         onDrop={(e) => {
           e.preventDefault();
@@ -209,13 +211,15 @@ function TruckDetailPanelInner({
                   <FileText className="h-4 w-4" />
                 )}
               </button>
-              <button
-                onClick={() => onEditTruck(truck)}
-                className="p-1.5 rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
-                title="LKW bearbeiten"
-              >
-                <SquarePen className="h-4 w-4" />
-              </button>
+              {canWrite && (
+                <button
+                  onClick={() => onEditTruck(truck)}
+                  className="p-1.5 rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                  title="LKW bearbeiten"
+                >
+                  <SquarePen className="h-4 w-4" />
+                </button>
+              )}
               <button
                 onClick={onClose}
                 className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
@@ -298,9 +302,11 @@ function TruckDetailPanelInner({
                 <p className="text-sm text-slate-400">
                   Keine Sendungen zugewiesen
                 </p>
-                <p className="text-xs text-slate-300 mt-1">
-                  Sendung hierher ziehen zum Zuweisen
-                </p>
+                {canWrite && (
+                  <p className="text-xs text-slate-300 mt-1">
+                    Sendung hierher ziehen zum Zuweisen
+                  </p>
+                )}
               </div>
             ) : (
               <div className="space-y-2">
@@ -320,22 +326,26 @@ function TruckDetailPanelInner({
                         <span className="text-sm font-semibold text-slate-800 truncate">
                           {s.referenz}
                         </span>
-                        <button
-                          onClick={() => onEditSendung(s)}
-                          className="ml-auto p-1 rounded text-slate-300 opacity-0 group-hover:opacity-100
-                                     hover:bg-blue-50 hover:text-blue-600 transition-all"
-                          title="Sendung bearbeiten"
-                        >
-                          <SquarePen className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          onClick={() => onUnassignSendung(s.id)}
-                          className="p-1 rounded text-slate-300 opacity-0 group-hover:opacity-100
-                                     hover:bg-red-50 hover:text-red-500 transition-all"
-                          title="Zuweisung entfernen"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
+                        {canWrite && (
+                          <>
+                            <button
+                              onClick={() => onEditSendung(s)}
+                              className="ml-auto p-1 rounded text-slate-300 opacity-0 group-hover:opacity-100
+                                         hover:bg-blue-50 hover:text-blue-600 transition-all"
+                              title="Sendung bearbeiten"
+                            >
+                              <SquarePen className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              onClick={() => onUnassignSendung(s.id)}
+                              className="p-1 rounded text-slate-300 opacity-0 group-hover:opacity-100
+                                         hover:bg-red-50 hover:text-red-500 transition-all"
+                              title="Zuweisung entfernen"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </>
+                        )}
                       </div>
 
                       {/* Row 2: Route */}

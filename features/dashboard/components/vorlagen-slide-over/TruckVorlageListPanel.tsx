@@ -16,6 +16,7 @@ import {
 
 export function TruckVorlagenListPanel({
   truckVorlagen,
+  canEdit,
   isLoading,
   onEditTruckVorlage,
   onDeleteTruckVorlage,
@@ -24,6 +25,8 @@ export function TruckVorlagenListPanel({
   isGenerationRunning,
 }: {
   truckVorlagen: TruckVorlageRow[];
+  /** Without it, the list only shows the templates. */
+  canEdit: boolean;
   isLoading: boolean;
   onEditTruckVorlage: (truckVorlage: TruckVorlageRow) => void;
   onDeleteTruckVorlage: (truckVorlageId: string) => void;
@@ -187,7 +190,7 @@ export function TruckVorlagenListPanel({
               direction="row"
               alignItems="center"
               spacing={0.5}
-              sx={{ ml: 1, flexShrink: 0 }}
+              sx={{ ml: 1, flexShrink: 0, display: canEdit ? "flex" : "none" }}
             >
               <Switch
                 size="sm"

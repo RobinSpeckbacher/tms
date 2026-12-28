@@ -16,6 +16,11 @@ function useHydrated() {
 
 const pageTitles: Record<string, string> = {
   "/dashboard": "Dashboard",
+  "/routing": "Routing Map",
+  "/kpi": "KPI Tool",
+  "/edi": "EDI-Anbindung",
+  "/rag-config": "Wissensdatenbank",
+  "/verwaltung": "Verwaltung",
 };
 
 function getPageTitle(pathname: string): string {

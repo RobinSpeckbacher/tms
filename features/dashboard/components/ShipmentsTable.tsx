@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
+import { useDepartment } from "@/components/providers/DepartmentProvider";
 import { useBulkCancelSendungen, type SendungRow } from "@/hooks/useSendungen";
 import Typography from "@mui/joy/Typography";
 import Button from "@mui/joy/Button";
@@ -61,6 +62,7 @@ export default function ShipmentsTable({
   sendungen,
   onRowClick,
 }: ShipmentsTableProps) {
+  const { canWrite } = useDepartment();
   const bulkCancelSendungen = useBulkCancelSendungen();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
@@ -354,6 +356,11 @@ export default function ShipmentsTable({
       totals,
     ],
   );
+  // The selection only serves to cancel shipments.
+  const visibleColumns = useMemo(
+    () => (canWrite ? columns : columns.filter((c) => c.id !== "select")),
+    [canWrite, columns],
+  );
 
   return (
     <div className="flex h-full w-full flex-col">
@@ -365,7 +372,7 @@ export default function ShipmentsTable({
           {sendungen.length}
         </span>
       </div>
-      {selectedCancellableCount > 0 && (
+      {canWrite && selectedCancellableCount > 0 && (
         <div className="flex items-center gap-2 border-b border-[#0f172b]/10 bg-[#f8f9fb] px-4 py-2">
           <span className="text-xs text-[#57688e]">
             {selectedCancellableCount} ausgewählt
@@ -393,7 +400,7 @@ export default function ShipmentsTable({
         </div>
       )}
       <DataTable
-        columns={columns}
+        columns={visibleColumns}
         data={sendungen}
         onRowClick={onRowClick}
         getRowClassName={(row) =>

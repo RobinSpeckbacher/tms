@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSupabase } from "./useSupabase";
+import { useDepartment } from "@/components/providers/DepartmentProvider";
 import dayjs from "dayjs";
 import isoWeek from "dayjs/plugin/isoWeek";
 import { calculateExpectedDates, type RecurrenceType } from "@/lib/recurrence";
@@ -12,6 +13,7 @@ dayjs.extend(isoWeek);
 
 export interface TruckVorlageRow {
   id: string;
+  department_id: string;
   name: string;
   kennzeichen: string;
   fraechter_id: string | null;
@@ -64,9 +66,10 @@ export interface TruckVorlageInput {
 // nested join behaviour in PostgREST when multiple FKs exist on the link table.
 export function useTruckVorlagen() {
   const getSupabase = useSupabase();
+  const { departmentIds } = useDepartment();
 
   return useQuery<TruckVorlageRow[]>({
-    queryKey: ["truck_vorlagen"],
+    queryKey: ["truck_vorlagen", departmentIds],
     queryFn: async () => {
       const supabase = await getSupabase();
 
@@ -77,6 +80,7 @@ export function useTruckVorlagen() {
           .select(
             "*, fraechter:unternehmen!fraechter_id(id, name, kundennummer)",
           )
+          .in("department_id", departmentIds)
           .order("created_at", { ascending: false });
 
       if (truckVorlagenError) throw truckVorlagenError;
@@ -89,7 +93,7 @@ export function useTruckVorlagen() {
         .select(
           `truck_vorlage_id,
           sendung_vorlage:sendung_vorlagen(
-            id, name,
+            id, department_id, name,
             lade_plz, lade_ort, lade_adresse, lade_land,
             entlade_plz, entlade_ort, entlade_adresse, entlade_land,
             kunde_id, gewicht, packungseinheit, anzahl, lademeter, verkaufspreis,
@@ -126,6 +130,7 @@ export function useTruckVorlagen() {
 /* ── Create truck vorlage with optional linked sendung vorlagen ────── */
 export function useCreateTruckVorlage() {
   const getSupabase = useSupabase();
+  const { getTargetDepartment } = useDepartment();
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -136,7 +141,7 @@ export function useCreateTruckVorlage() {
 
       const { data: createdTruckVorlage, error: createError } = await supabase
         .from("truck_vorlagen")
-        .insert({ ...truckVorlageData, fahrzeug_farbe: truckVorlageData.fahrzeug_farbe ?? "#155dfc" })
+        .insert({ ...truckVorlageData, department_id: getTargetDepartment(), fahrzeug_farbe: truckVorlageData.fahrzeug_farbe ?? "#155dfc" })
         .select()
         .single();
 
@@ -309,6 +314,7 @@ export function useGenerateRecurringTrucksWithShipments() {
         const { data: existingGeneratedTrucks } = await supabase
           .from("trucks")
           .select("id, ladedatum")
+          .eq("department_id", truckVorlage.department_id)
           .eq("kennzeichen", truckVorlage.kennzeichen)
           .is("deleted_at", null)
           .gte("ladedatum", today.format("YYYY-MM-DD"))
@@ -341,6 +347,7 @@ export function useGenerateRecurringTrucksWithShipments() {
               await supabase
                 .from("trucks")
                 .insert({
+                  department_id: truckVorlage.department_id,
                   interne_ref: nextTruckRef,
                   vorlage_id: truckVorlage.id,
                   kennzeichen: truckVorlage.kennzeichen,

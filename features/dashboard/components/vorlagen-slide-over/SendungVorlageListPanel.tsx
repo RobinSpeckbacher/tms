@@ -15,6 +15,7 @@ import {
 
 export function SendungVorlagenListPanel({
   vorlagen,
+  canEdit,
   isLoading,
   onEditVorlage,
   onDeleteVorlage,
@@ -23,6 +24,8 @@ export function SendungVorlagenListPanel({
   isGenerationRunning,
 }: {
   vorlagen: VorlageRow[];
+  /** Without it, the list only shows the templates. */
+  canEdit: boolean;
   isLoading: boolean;
   onEditVorlage: (vorlage: VorlageRow) => void;
   onDeleteVorlage: (vorlageId: string) => void;
@@ -168,7 +171,7 @@ export function SendungVorlagenListPanel({
                 direction="row"
                 alignItems="center"
                 spacing={0.5}
-                sx={{ ml: 1, flexShrink: 0 }}
+                sx={{ ml: 1, flexShrink: 0, display: canEdit ? "flex" : "none" }}
               >
                 <Switch
                   size="sm"

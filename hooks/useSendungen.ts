@@ -1,9 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSupabase } from "./useSupabase";
+import { useDepartment } from "@/components/providers/DepartmentProvider";
 
 /* ── Types ─────────────────────────────────────────────────────────── */
 export interface SendungRow {
   id: string;
+  department_id: string;
   referenz: string;
   kunde_id: string | null;
   kunde?: { id: string; name: string; kundennummer: string; adresse: string; plz: string; ort: string; land: string } | null;
@@ -61,14 +63,16 @@ export interface SendungInput {
 /* ── Fetch all sendungen ──────────────────────────────────────────── */
 export function useSendungen() {
   const getSupabase = useSupabase();
+  const { departmentIds } = useDepartment();
 
   return useQuery<SendungRow[]>({
-    queryKey: ["sendungen"],
+    queryKey: ["sendungen", departmentIds],
     queryFn: async () => {
       const supabase = await getSupabase();
       const result = (await supabase
         .from("sendungen")
         .select("*, kunde:unternehmen!kunde_id(id, name, kundennummer, adresse, plz, ort, land)")
+        .in("department_id", departmentIds)
         .is("deleted_at", null)
         .order("ladedatum", { ascending: true })
         .order("ladezeit", { ascending: true, nullsFirst: false })) as {
@@ -87,6 +91,7 @@ export function useSendungen() {
 /* ── Create ────────────────────────────────────────────────────────── */
 export function useCreateSendung() {
   const getSupabase = useSupabase();
+  const { getTargetDepartment } = useDepartment();
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -94,7 +99,7 @@ export function useCreateSendung() {
       const supabase = await getSupabase();
       const result = (await supabase
         .from("sendungen")
-        .insert(input)
+        .insert({ ...input, department_id: getTargetDepartment() })
         .select()
         .single()) as {
         data: SendungRow | null;

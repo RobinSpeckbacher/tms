@@ -5,6 +5,7 @@ import { Package, Plus, RepeatIcon, ChevronDown } from "lucide-react";
 import Button from "@mui/joy/Button";
 import Input from "@mui/joy/Input";
 import IconButton from "@mui/joy/IconButton";
+import { useDepartment } from "@/components/providers/DepartmentProvider";
 
 interface DashboardShipmentsPanelHeaderProps {
   availableCalendarWeeks: number[];
@@ -33,6 +34,7 @@ export function DashboardShipmentsPanelHeader({
   onNewShipmentClick,
   onVorlagenClick,
 }: DashboardShipmentsPanelHeaderProps) {
+  const { canWrite, createBlockedReason } = useDepartment();
   const showBorderBottom =
     isAuftraegePanelExpanded && (sendungenLoading || offeneSendungenCount > 0);
 
@@ -88,21 +90,26 @@ export function DashboardShipmentsPanelHeader({
           "--Input-focusedHighlight": "#155dfc",
         }}
       />
-      <Button
-        size="sm"
-        variant="plain"
-        startDecorator={<Plus className="h-3 w-3" />}
-        onClick={onNewShipmentClick}
-        sx={{
-          fontSize: "0.7rem",
-          color: "#57688e",
-          minHeight: 0,
-          px: 0.75,
-          py: 0.25,
-        }}
-      >
-        Neuer Auftrag
-      </Button>
+      {canWrite && (
+        <Button
+          size="sm"
+          variant="plain"
+          startDecorator={<Plus className="h-3 w-3" />}
+          onClick={onNewShipmentClick}
+          disabled={createBlockedReason !== null}
+          title={createBlockedReason ?? undefined}
+          sx={{
+            fontSize: "0.7rem",
+            color: "#57688e",
+            minHeight: 0,
+            px: 0.75,
+            py: 0.25,
+            pointerEvents: "auto",
+          }}
+        >
+          Neuer Auftrag
+        </Button>
+      )}
       <Button
         size="sm"
         variant="plain"

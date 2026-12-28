@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Check, Filter } from "lucide-react";
 import type { Truck } from "@/hooks/useTrucks";
-import type { Relation } from "@/hooks/useRelationen";
+import type { Relation, RelationInput } from "@/hooks/useRelationen";
 import type { SendungRow } from "@/hooks/useSendungen";
 import {
   ShipmentAssignmentChip,
@@ -61,27 +61,39 @@ export function RelationDayCell({
   );
 }
 
-export function NewRelationInlineFormRow({
+export function RelationInlineFormRow({
+  relation,
   onSave,
   onCancel,
 }: {
-  onSave: (nummer: string, name: string, farbe: string) => void;
+  /** Relation to edit, or null for a new one. */
+  relation: Relation | null;
+  onSave: (input: RelationInput) => void;
   onCancel: () => void;
 }) {
-  const [relationNumber, setRelationNumber] = useState("");
-  const [relationName, setRelationName] = useState("");
+  const [relationNumber, setRelationNumber] = useState(relation?.nummer ?? "");
+  const [relationName, setRelationName] = useState(relation?.name ?? "");
   const [relationColor, setRelationColor] = useState(
     () =>
+      relation?.farbe ??
       relationAccentColors[
         Math.floor(Math.random() * relationAccentColors.length)
       ],
   );
+  // Keep a color that is not in the palette selectable.
+  const colorOptions = relationAccentColors.includes(relationColor)
+    ? relationAccentColors
+    : [relationColor, ...relationAccentColors];
 
   const handleSubmit = () => {
     const trimmedNumber = relationNumber.trim();
     const trimmedName = relationName.trim();
     if (!trimmedNumber || !trimmedName) return;
-    onSave(trimmedNumber, trimmedName, relationColor);
+    onSave({
+      nummer: trimmedNumber,
+      name: trimmedName,
+      farbe: relationColor,
+    });
   };
 
   return (
@@ -107,13 +119,14 @@ export function NewRelationInlineFormRow({
                    text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-400"
       />
       <select
+        aria-label="Farbe"
         value={relationColor}
         onChange={(event) => setRelationColor(event.target.value)}
         className="rounded border border-slate-300 px-1 py-1 text-[11px] text-slate-600
                    focus:outline-none focus:ring-1 focus:ring-blue-400"
         style={{ color: relationColor }}
       >
-        {relationAccentColors.map((colorValue) => (
+        {colorOptions.map((colorValue) => (
           <option
             key={colorValue}
             value={colorValue}

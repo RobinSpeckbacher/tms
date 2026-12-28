@@ -1,5 +1,5 @@
-import { auth } from "@clerk/nextjs/server";
 import { extractText } from "unpdf";
+import { authorize } from "@/lib/access";
 import { splitIntoKnowledgeChunks } from "@/lib/ai/chunks";
 import { hasOpenAiKey, MISSING_KEY_MESSAGE } from "@/lib/ai/config";
 import {
@@ -7,7 +7,9 @@ import {
   MAX_KNOWLEDGE_FILE_BYTES,
   type KnowledgeDocument,
 } from "@/lib/ai/knowledge";
+import { ensureStandardKnowledge } from "@/lib/ai/standard/ensure";
 import { embedChunks } from "@/lib/ai/vector";
+import { canWriteSomewhere } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
@@ -33,17 +35,20 @@ function serverError(action: string, error: unknown) {
 
 /** One entry per document: its first chunk carries the shared metadata. */
 export async function GET() {
-  const { userId } = await auth();
-  if (userId === null) return fail("Bitte neu anmelden.", 401);
+  const auth = await authorize();
+  if ("response" in auth) return auth.response;
+  await ensureStandardKnowledge();
 
   const { data, error } = (await createAdminClient()
     .from("knowledge_documents")
-    .select("id, title, source_type, created_at, metadata")
+    .select("id, tenant_id, title, source_type, created_at, metadata")
+    .or(`tenant_id.eq.${auth.access.tenant.id},tenant_id.is.null`)
     .or("metadata->chunk_index.eq.0,metadata->chunk_index.is.null")
     .order("created_at", { ascending: false })) as {
     data:
       | {
           id: string;
+          tenant_id: string | null;
           title: string;
           source_type: string;
           created_at: string;
@@ -61,13 +66,15 @@ export async function GET() {
     createdAt: row.created_at,
     fileName: row.metadata?.file_name ?? null,
     chunkCount: row.metadata?.chunk_count ?? 1,
+    isStandard: row.tenant_id === null,
   }));
   return Response.json({ documents });
 }
 
 export async function POST(req: Request) {
-  const { userId } = await auth();
-  if (userId === null) return fail("Bitte neu anmelden.", 401);
+  const auth = await authorize(canWriteSomewhere);
+  if ("response" in auth) return auth.response;
+  const { userId, tenant } = auth.access;
   if (!hasOpenAiKey()) return fail(MISSING_KEY_MESSAGE, 503);
 
   const formData = await req.formData().catch(() => null);
@@ -107,7 +114,7 @@ export async function POST(req: Request) {
   if (chunks.length > MAX_CHUNKS)
     return fail("Das Dokument ist zu lang. Bitte teile es auf.", 422);
 
-  const storagePath = `${String(type)}/${crypto.randomUUID()}.${extension}`;
+  const storagePath = `${tenant.id}/${String(type)}/${crypto.randomUUID()}.${extension}`;
   const bucket = createAdminClient().storage.from(BUCKET);
   try {
     const embeddings = await embedChunks(chunks);
@@ -120,6 +127,7 @@ export async function POST(req: Request) {
       .from("knowledge_documents")
       .insert(
         chunks.map((chunk, index) => ({
+          tenant_id: tenant.id,
           source_type: type,
           source_ref: storagePath,
           title: file.name.replace(/\.[^.]+$/, ""),
@@ -145,8 +153,9 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const { userId } = await auth();
-  if (userId === null) return fail("Bitte neu anmelden.", 401);
+  const auth = await authorize(canWriteSomewhere);
+  if ("response" in auth) return auth.response;
+  const tenantId = auth.access.tenant.id;
 
   const id = new URL(req.url).searchParams.get("id");
   if (id === null) return fail("Ungültige Anfrage.", 400);
@@ -155,6 +164,7 @@ export async function DELETE(req: Request) {
   const { data, error } = (await supabase
     .from("knowledge_documents")
     .select("source_ref")
+    .eq("tenant_id", tenantId)
     .eq("id", id)
     .maybeSingle()) as {
     data: { source_ref: string | null } | null;
@@ -164,7 +174,10 @@ export async function DELETE(req: Request) {
   if (data === null) return fail("Dokument nicht gefunden.", 404);
 
   // All chunks of a document share its storage path.
-  const rows = supabase.from("knowledge_documents").delete();
+  const rows = supabase
+    .from("knowledge_documents")
+    .delete()
+    .eq("tenant_id", tenantId);
   const { error: deleteError } = await (data.source_ref === null
     ? rows.eq("id", id)
     : rows.eq("source_ref", data.source_ref));

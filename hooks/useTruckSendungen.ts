@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSupabase } from "./useSupabase";
+import { useDepartment } from "@/components/providers/DepartmentProvider";
 
 /* ── Types ─────────────────────────────────────────────────────────── */
 export interface TruckSendung {
@@ -13,14 +14,16 @@ export interface TruckSendung {
 /* ── Fetch all assignments ────────────────────────────────────────── */
 export function useTruckSendungen() {
   const getSupabase = useSupabase();
+  const { departmentIds } = useDepartment();
 
   return useQuery<TruckSendung[]>({
-    queryKey: ["truck_sendungen"],
+    queryKey: ["truck_sendungen", departmentIds],
     queryFn: async () => {
       const supabase = await getSupabase();
       const { data, error } = (await supabase
         .from("truck_sendungen")
         .select("*")
+        .in("department_id", departmentIds)
         .order("position", { ascending: true })) as {
         data: TruckSendung[] | null;
         error: unknown;

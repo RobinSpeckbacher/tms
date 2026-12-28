@@ -3,13 +3,14 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import dayjs, { type Dayjs } from "dayjs";
 import isoWeek from "dayjs/plugin/isoWeek";
-import { Weight, Ruler, Route, Clock } from "lucide-react";
+import { Weight, Ruler, Route, Clock, Pencil, Trash2 } from "lucide-react";
+import { useDepartment } from "@/components/providers/DepartmentProvider";
 import type { Truck } from "@/hooks/useTrucks";
-import type { Relation } from "@/hooks/useRelationen";
+import type { Relation, RelationInput } from "@/hooks/useRelationen";
 import type { SendungRow } from "@/hooks/useSendungen";
 import {
-  NewRelationInlineFormRow,
   RelationDayCell,
+  RelationInlineFormRow,
   VersandnetzLoadingGrid,
 } from "./versandnetz/VersandnetzSubcomponents";
 import {
@@ -29,7 +30,13 @@ interface VersandnetzProps {
   truckSendungenMap: Map<string, SendungRow[]>;
   onDropSendung: (truckId: string, sendungId: string) => void;
   onUnassignSendung: (sendungId: string) => void;
-  onCreateRelation: (nummer: string, name: string, farbe: string) => void;
+  /** `id` is null for a new relation. */
+  onSaveRelation: (
+    input: RelationInput,
+    id: string | null,
+    onSaved: () => void,
+  ) => void;
+  onDeleteRelation: (relation: Relation) => void;
   onCreateTruck: () => void;
   onTruckClick: (truckId: string) => void;
   isLoading?: boolean;
@@ -42,14 +49,19 @@ export default function Versandnetz({
   truckSendungenMap,
   onDropSendung,
   onUnassignSendung,
-  onCreateRelation,
+  onSaveRelation,
+  onDeleteRelation,
   onCreateTruck,
   onTruckClick,
   isLoading,
 }: VersandnetzProps) {
   const [viewMode, setViewMode] = useState<ViewMode>("week");
   const [currentDate, setCurrentDate] = useState(() => dayjs());
-  const [showNewRow, setShowNewRow] = useState(false);
+  /** Relation being edited, "new" for a new one, null while the form is closed. */
+  const [relationForm, setRelationForm] = useState<Relation | "new" | null>(
+    null,
+  );
+  const { canWrite, createBlockedReason, getDepartmentLabel } = useDepartment();
   const [disabledRelationIds, setDisabledRelationIds] = useState<Set<string>>(
     () => new Set(),
   );
@@ -196,15 +208,6 @@ export default function Versandnetz({
     return "Gesamt KW";
   }, [viewMode]);
 
-  const handleSaveNewRelation = (
-    nummer: string,
-    name: string,
-    farbe: string,
-  ) => {
-    onCreateRelation(nummer, name, farbe);
-    setShowNewRow(false);
-  };
-
   return (
     <div
       className="flex flex-col h-full bg-white rounded-lg overflow-hidden"
@@ -228,15 +231,23 @@ export default function Versandnetz({
         activeRelationIds={activeRelationIds}
         onToggleRelation={toggleRelation}
         filteredRelationenCount={filteredRelationen.length}
-        onAddRelationClick={() => setShowNewRow(true)}
+        onAddRelationClick={() => setRelationForm("new")}
         onCreateTruck={onCreateTruck}
       />
 
-      {/* ── New Relation inline form ── */}
-      {showNewRow && (
-        <NewRelationInlineFormRow
-          onSave={handleSaveNewRelation}
-          onCancel={() => setShowNewRow(false)}
+      {/* ── Relation inline form ── */}
+      {relationForm !== null && canWrite && (
+        <RelationInlineFormRow
+          key={relationForm === "new" ? "new" : relationForm.id}
+          relation={relationForm === "new" ? null : relationForm}
+          onSave={(input) =>
+            onSaveRelation(
+              input,
+              relationForm === "new" ? null : relationForm.id,
+              () => setRelationForm(null),
+            )
+          }
+          onCancel={() => setRelationForm(null)}
         />
       )}
 
@@ -319,7 +330,7 @@ export default function Versandnetz({
               </thead>
 
               <tbody>
-                {filteredRelationen.length === 0 && !showNewRow && (
+                {filteredRelationen.length === 0 && relationForm === null && (
                   <tr>
                     <td
                       colSpan={visibleDays.length + 2}
@@ -331,9 +342,9 @@ export default function Versandnetz({
                           ? "Keine Relationen vorhanden"
                           : "Alle Relationen werden gefiltert"}
                       </p>
-                      {relationen.length === 0 && (
+                      {relationen.length === 0 && createBlockedReason === null && (
                         <button
-                          onClick={() => setShowNewRow(true)}
+                          onClick={() => setRelationForm("new")}
                           className="mt-2 text-xs font-medium text-blue-600 hover:text-blue-700"
                         >
                           + Erste Relation erstellen
@@ -347,6 +358,9 @@ export default function Versandnetz({
                   const accent = relation.farbe || "#155dfc";
                   const summary = getRelationSummary(relation.id);
                   const isEven = idx % 2 === 0;
+                  const departmentLabel = getDepartmentLabel(
+                    relation.department_id,
+                  );
                   return (
                     <tr
                       key={relation.id}
@@ -372,10 +386,37 @@ export default function Versandnetz({
                               <span className="text-[11px] font-bold text-slate-800 truncate">
                                 {relation.nummer}
                               </span>
+                              {canWrite && (
+                                <span className="ml-auto flex opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100">
+                                  <button
+                                    type="button"
+                                    aria-label={`Relation ${relation.nummer} bearbeiten`}
+                                    title="Bearbeiten"
+                                    onClick={() => setRelationForm(relation)}
+                                    className="rounded p-1 text-slate-400 hover:bg-blue-50 hover:text-blue-600"
+                                  >
+                                    <Pencil className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={`Relation ${relation.nummer} löschen`}
+                                    title="Löschen"
+                                    onClick={() => onDeleteRelation(relation)}
+                                    className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                </span>
+                              )}
                             </div>
                             <p className="text-[10px] text-slate-500 truncate mt-0.5 pl-5">
                               {relation.name}
                             </p>
+                            {departmentLabel !== null && (
+                              <p className="mt-1 truncate pl-5 text-[10px] font-medium text-slate-400">
+                                {departmentLabel}
+                              </p>
+                            )}
                           </div>
                         </div>
                       </td>

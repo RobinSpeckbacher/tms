@@ -1,5 +1,4 @@
 import { openai, type OpenAILanguageModelResponsesOptions } from "@ai-sdk/openai";
-import { auth } from "@clerk/nextjs/server";
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
@@ -9,6 +8,7 @@ import {
   toUIMessageStream,
 } from "ai";
 import { z } from "zod";
+import { authorize } from "@/lib/access";
 import { CHAT_MODEL, hasOpenAiKey, MISSING_KEY_MESSAGE } from "@/lib/ai/config";
 import { buildInstructions } from "@/lib/ai/instructions";
 import { createChatTools, type ChatUIMessage } from "@/lib/ai/tools";
@@ -28,8 +28,8 @@ const fail = (error: string, status: number) =>
   Response.json({ error }, { status });
 
 export async function POST(req: Request) {
-  const { userId } = await auth();
-  if (userId === null) return fail("Bitte neu anmelden.", 401);
+  const auth = await authorize();
+  if ("response" in auth) return auth.response;
   if (!hasOpenAiKey()) return fail(MISSING_KEY_MESSAGE, 503);
 
   const body = bodySchema.safeParse(await req.json().catch(() => null));
@@ -51,7 +51,7 @@ export async function POST(req: Request) {
   );
   if (!isAllowed) return fail("Ungültige Anfrage.", 400);
 
-  const tools = createChatTools(await createClient());
+  const tools = createChatTools(await createClient(), auth.access.tenant.id);
   const result = streamText({
     model: openai(CHAT_MODEL),
     instructions: buildInstructions(body.data.angelegt),

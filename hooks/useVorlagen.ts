@@ -1,11 +1,13 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSupabase } from "./useSupabase";
+import { useDepartment } from "@/components/providers/DepartmentProvider";
 import dayjs from "dayjs";
 import { calculateExpectedDates, type RecurrenceType } from "@/lib/recurrence";
 import { buildSendungFromVorlage } from "@/lib/sendungFromVorlage";
 
 export interface VorlageRow {
   id: string;
+  department_id: string;
   name: string;
   kunde_id: string | null;
   kunde?: { id: string; name: string; kundennummer: string } | null;
@@ -66,9 +68,10 @@ export interface VorlageInput {
 /* ── Fetch all sendung vorlagen ───────────────────────────────────── */
 export function useVorlagen() {
   const getSupabase = useSupabase();
+  const { departmentIds } = useDepartment();
 
   return useQuery<VorlageRow[]>({
-    queryKey: ["vorlagen"],
+    queryKey: ["vorlagen", departmentIds],
     queryFn: async () => {
       const supabase = await getSupabase();
       const { data, error } = await supabase
@@ -76,6 +79,7 @@ export function useVorlagen() {
         .select(
           "*, kunde:unternehmen!kunde_id(id, name, kundennummer), truck_vorlage_links:truck_vorlage_sendungen(truck_vorlage_id)",
         )
+        .in("department_id", departmentIds)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data as VorlageRow[];
@@ -86,6 +90,7 @@ export function useVorlagen() {
 /* ── Create ────────────────────────────────────────────────────────── */
 export function useCreateVorlage() {
   const getSupabase = useSupabase();
+  const { getTargetDepartment } = useDepartment();
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -93,7 +98,7 @@ export function useCreateVorlage() {
       const supabase = await getSupabase();
       const { data, error } = await supabase
         .from("sendung_vorlagen")
-        .insert(input)
+        .insert({ ...input, department_id: getTargetDepartment() })
         .select()
         .single();
       if (error) throw error;

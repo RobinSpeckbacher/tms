@@ -26,9 +26,30 @@ and storage), TanStack Query, MUI Joy + Tailwind 4. UI text is German.
   created solely by the user confirming the draft card (`AuftragCard`).
   Needs `OPENAI_API_KEY`; `OPENAI_CHAT_MODEL` is optional.
 - `features/knowledge/` – upload page for the documents the assistant searches.
+- `lib/ai/standard/` – customs knowledge that comes with the app. Stored without a
+  tenant on first use, readable by all. Edit the text and it is replaced.
+- `features/admin/` – "Verwaltung" for tenant admins.
 - `data/` – SQL migrations, applied by hand in the Supabase SQL editor.
   Incomplete: trucks, templates, companies and relations are not in the repo.
 - `docs/` – separate Docusaurus site with its own `package.json`.
+
+## Tenants and departments
+
+Tenant → department (Abteilung) → users with `READ` or `WRITE` per department.
+Tenant admins may do everything in their tenant.
+
+- The database enforces this (`data/005_multi_tenant.sql`): RLS filters, guard
+  triggers answer forbidden changes with 42501, which the API returns as 403.
+  A new business table needs `tenant_id`, `department_id`, the policies and
+  `trg_guard`.
+- Client: `useDepartment()` gives the selected scope. Hide mutations unless
+  `canWrite`, disable creation while `createBlockedReason` is set. Queries filter
+  by `departmentIds` and carry it in the query key; inserts set
+  `department_id: getTargetDepartment()`.
+- Server: `loadAccess()` in pages, `authorize(allow)` in route handlers.
+  Queries through `createAdminClient()` must filter by `tenant_id` themselves.
+- The department of a record cannot be changed. Companies (`unternehmen`) are
+  shared by the whole tenant.
 
 ## Domain terms
 
@@ -47,7 +68,7 @@ and storage), TanStack Query, MUI Joy + Tailwind 4. UI text is German.
 ## Conventions
 
 - Get Supabase clients in hooks through `useSupabase()` from `hooks/useSupabase.ts`.
-- Query keys are the table name (`["sendungen"]`); mutations invalidate every
+- Query keys start with the table name (`["sendungen", departmentIds]`); mutations invalidate every
   table they touch.
 - Always check `error` on Supabase calls; do not swallow it.
 - `createAdminClient()` bypasses row level security. Use it only on the server

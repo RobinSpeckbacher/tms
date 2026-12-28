@@ -13,6 +13,7 @@ import {
   Weight,
   X,
 } from "lucide-react";
+import { useDepartment } from "@/components/providers/DepartmentProvider";
 import type { Truck } from "@/hooks/useTrucks";
 import type { SendungRow } from "@/hooks/useSendungen";
 
@@ -47,6 +48,7 @@ export function ShipmentAssignmentChip({
   sendung: SendungRow;
   onUnassign: () => void;
 }) {
+  const { canWrite } = useDepartment();
   const packagingUnitLabel =
     sendung.packungseinheit != null && sendung.packungseinheit.trim() !== ""
       ? (packagingUnitShortLabels[sendung.packungseinheit] ?? null)
@@ -62,17 +64,20 @@ export function ShipmentAssignmentChip({
         <span className="font-semibold text-slate-700 truncate">
           {sendung.referenz}
         </span>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onUnassign();
-          }}
-          className="ml-auto shrink-0 p-0.5 rounded text-slate-300 opacity-0 group-hover/chip:opacity-100
-                     hover:bg-red-50 hover:text-red-500 transition-all"
-        >
-          <X className="h-2.5 w-2.5" />
-        </button>
+        {canWrite && (
+          <button
+            type="button"
+            aria-label={`Zuweisung von ${sendung.referenz} entfernen`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onUnassign();
+            }}
+            className="ml-auto shrink-0 p-0.5 rounded text-slate-300 opacity-0 group-hover/chip:opacity-100
+                       hover:bg-red-50 hover:text-red-500 transition-all"
+          >
+            <X className="h-2.5 w-2.5" />
+          </button>
+        )}
       </div>
       <div className="mt-0.5 flex items-center gap-0.5 text-slate-500">
         <MapPin className="h-2 w-2 text-emerald-500" />
@@ -125,6 +130,7 @@ export function TruckScheduleCard({
   onUnassignSendung: (sendungId: string) => void;
   onClick?: () => void;
 }) {
+  const { canWrite } = useDepartment();
   const [isDragOver, setIsDragOver] = useState(false);
   const dragCounterRef = useRef(0);
   const accent = truck.farbe || "#155dfc";
@@ -167,16 +173,20 @@ export function TruckScheduleCard({
         onClick?.();
       }}
       onDragOver={(event) => {
+        // Without write access the drop is refused by the board around it.
+        if (!canWrite) return;
         event.preventDefault();
         event.stopPropagation();
         event.dataTransfer.dropEffect = "move";
       }}
       onDragEnter={(event) => {
+        if (!canWrite) return;
         event.preventDefault();
         dragCounterRef.current++;
         setIsDragOver(true);
       }}
       onDragLeave={() => {
+        if (!canWrite) return;
         dragCounterRef.current--;
         if (dragCounterRef.current === 0) setIsDragOver(false);
       }}

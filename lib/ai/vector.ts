@@ -24,13 +24,18 @@ export async function embedChunks(chunks: string[]): Promise<number[][]> {
 }
 
 export async function searchKnowledgeDocuments(
+  tenantId: string,
   question: string,
   matchCount = 6,
 ): Promise<VectorMatchDocument[]> {
   const { embedding } = await embed({ model: embeddingModel, value: question });
   const { data, error } = (await createAdminClient().rpc(
     "match_knowledge_documents",
-    { query_embedding: embedding, match_count: matchCount },
+    {
+      p_tenant_id: tenantId,
+      query_embedding: embedding,
+      match_count: matchCount,
+    },
   )) as { data: VectorMatchDocument[] | null; error: unknown };
 
   if (error != null) throw error;

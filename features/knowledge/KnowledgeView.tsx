@@ -8,12 +8,15 @@ import {
   useKnowledgeDocuments,
   useUploadKnowledgeDocument,
 } from "@/hooks/useKnowledgeDocuments";
+import { useDepartment } from "@/components/providers/DepartmentProvider";
 import {
   KNOWLEDGE_TYPES,
   MAX_KNOWLEDGE_FILE_BYTES,
 } from "@/lib/ai/knowledge";
+import { canWriteSomewhere } from "@/lib/permissions";
 
 export function KnowledgeView() {
+  const canEdit = canWriteSomewhere(useDepartment().access);
   const { data: documents, error, isLoading } = useKnowledgeDocuments();
   const upload = useUploadKnowledgeDocument();
   const remove = useDeleteKnowledgeDocument();
@@ -46,6 +49,7 @@ export function KnowledgeView() {
       </header>
 
       <section
+        hidden={!canEdit}
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
@@ -121,6 +125,11 @@ export function KnowledgeView() {
                 <tr key={doc.id}>
                   <td className="px-5 py-3 font-medium text-slate-900">
                     {doc.title}
+                    {doc.isStandard && (
+                      <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600">
+                        Standard
+                      </span>
+                    )}
                   </td>
                   <td className="px-5 py-3 text-slate-600">
                     {KNOWLEDGE_TYPES.find((t) => t.value === doc.type)?.label ??
@@ -135,6 +144,7 @@ export function KnowledgeView() {
                       type="button"
                       aria-label={`${doc.title} löschen`}
                       disabled={remove.isPending}
+                      hidden={!canEdit || doc.isStandard}
                       onClick={() => {
                         if (!window.confirm(`„${doc.title}“ löschen?`)) return;
                         remove.mutate(doc.id, {

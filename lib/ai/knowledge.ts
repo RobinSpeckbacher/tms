@@ -13,4 +13,6 @@ export interface KnowledgeDocument {
   createdAt: string;
   fileName: string | null;
   chunkCount: number;
+  /** Comes with the app: the same for all tenants, cannot be deleted. */
+  isStandard: boolean;
 }

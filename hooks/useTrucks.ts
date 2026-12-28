@@ -1,9 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSupabase } from "./useSupabase";
+import { useDepartment } from "@/components/providers/DepartmentProvider";
 
 /* ── Types ─────────────────────────────────────────────────────────── */
 export interface Truck {
   id: string;
+  department_id: string;
   interne_ref: string;
   kunden_ref?: string;
   kennzeichen: string;
@@ -87,14 +89,16 @@ export function useNextTruckRef() {
 /* ── Fetch all trucks ─────────────────────────────────────────────── */
 export function useTrucks() {
   const getSupabase = useSupabase();
+  const { departmentIds } = useDepartment();
 
   return useQuery<Truck[]>({
-    queryKey: ["trucks"],
+    queryKey: ["trucks", departmentIds],
     queryFn: async () => {
       const supabase = await getSupabase();
       const { data, error } = (await supabase
         .from("trucks")
         .select("*, fraechter:unternehmen!fraechter_id(id, name, kundennummer)")
+        .in("department_id", departmentIds)
         .is("deleted_at", null)
         .order("ladedatum", { ascending: true })) as {
         data: Truck[] | null;
@@ -110,11 +114,13 @@ export function useTrucks() {
 /* ── Create ────────────────────────────────────────────────────────── */
 export function useCreateTruck() {
   const getSupabase = useSupabase();
+  const { getTargetDepartment } = useDepartment();
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (input: TruckInput) => {
       if (!input.relation_id) throw new Error("Relation ist erforderlich");
+      const department_id = getTargetDepartment();
 
       const supabase = await getSupabase();
 
@@ -132,7 +138,7 @@ export function useCreateTruck() {
 
       const { data, error } = (await supabase
         .from("trucks")
-        .insert({ ...input, interne_ref: nextRef as string })
+        .insert({ ...input, department_id, interne_ref: nextRef })
         .select()
         .single()) as {
         data: Truck | null;
@@ -153,6 +159,8 @@ export function useCreateTruck() {
 export function useUpdateTruck() {
   const getSupabase = useSupabase();
   const queryClient = useQueryClient();
+  const { departmentIds } = useDepartment();
+  const listKey = ["trucks", departmentIds];
 
   return useMutation({
     mutationFn: async ({ id, ...input }: Partial<TruckInput> & { id: string }) => {
@@ -173,9 +181,9 @@ export function useUpdateTruck() {
     },
     onMutate: (variables) => {
       void queryClient.cancelQueries({ queryKey: ["trucks"] });
-      const previous = queryClient.getQueryData<Truck[]>(["trucks"]);
+      const previous = queryClient.getQueryData<Truck[]>(listKey);
 
-      queryClient.setQueryData<Truck[]>(["trucks"], (old) =>
+      queryClient.setQueryData<Truck[]>(listKey, (old) =>
         old?.map((t) =>
           t.id === variables.id ? { ...t, ...variables } as Truck : t
         )
@@ -185,7 +193,7 @@ export function useUpdateTruck() {
     },
     onError: (_err, _variables, context) => {
       if (context?.previous) {
-        queryClient.setQueryData(["trucks"], context.previous);
+        queryClient.setQueryData(listKey, context.previous);
       }
     },
     onSettled: () => {

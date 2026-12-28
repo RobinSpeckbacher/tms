@@ -21,6 +21,7 @@ import {
   sendungStatusOptions,
 } from "./sendung-detail-modal/SendungDetailPresentation";
 import { SendungDetailInfoSections } from "./sendung-detail-modal/SendungDetailInfoSections";
+import { useDepartment } from "@/components/providers/DepartmentProvider";
 import { useUploadCmr, useDeleteCmr, useGetCmrUrl } from "@/hooks/useCmr";
 import { useDeleteSendung, useUpdateSendung } from "@/hooks/useSendungen";
 import { useDistance } from "@/hooks/useDistance";
@@ -47,6 +48,7 @@ export default function SendungDetailModal({
   sendung,
   onEdit,
 }: SendungDetailModalProps) {
+  const { canWrite } = useDepartment();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -133,14 +135,14 @@ export default function SendungDetailModal({
   }, [sendung, deleteCmr]);
 
   const handleOpenCmr = useCallback(async () => {
-    if (!sendung) return;
-    const url = await getCmrUrl(sendung.id);
+    if (!hasText(cmrPath)) return;
+    const url = await getCmrUrl(cmrPath);
     if (hasText(url)) {
       window.open(url, "_blank", "noopener,noreferrer");
     } else {
       toast.error("Datei nicht gefunden");
     }
-  }, [sendung, getCmrUrl]);
+  }, [cmrPath, getCmrUrl]);
 
   const handleStatusChange = useCallback(
     (_e: unknown, value: string | null) => {
@@ -181,7 +183,7 @@ export default function SendungDetailModal({
 
   const actions = (
     <>
-      {onEdit && (
+      {canWrite && onEdit && (
         <Button
           variant="outlined"
           size="sm"
@@ -199,16 +201,18 @@ export default function SendungDetailModal({
           Bearbeiten
         </Button>
       )}
-      <Button
-        variant="outlined"
-        color="danger"
-        size="sm"
-        startDecorator={<Trash2 className="h-3.5 w-3.5" />}
-        onClick={handleRequestDeleteSendung}
-        sx={{ fontWeight: 500 }}
-      >
-        Sendung löschen
-      </Button>
+      {canWrite && (
+        <Button
+          variant="outlined"
+          color="danger"
+          size="sm"
+          startDecorator={<Trash2 className="h-3.5 w-3.5" />}
+          onClick={handleRequestDeleteSendung}
+          sx={{ fontWeight: 500 }}
+        >
+          Sendung löschen
+        </Button>
+      )}
       <Button
         variant="plain"
         color="neutral"
@@ -303,6 +307,7 @@ export default function SendungDetailModal({
                 type="button"
                 onClick={handleRequestDeleteCmr}
                 disabled={deleteCmr.isPending}
+                hidden={!canWrite}
                 className="rounded p-1.5 text-[#57688e] hover:bg-red-50 hover:text-red-600 transition-colors disabled:opacity-50"
                 title="CMR löschen"
               >
@@ -317,6 +322,7 @@ export default function SendungDetailModal({
             <Button
               size="sm"
               variant="outlined"
+              hidden={!canWrite}
               startDecorator={
                 uploadCmr.isPending ? (
                   <CircularProgress
@@ -348,7 +354,7 @@ export default function SendungDetailModal({
           onChange={handleFileSelect}
         />
         {/* Re-upload button when CMR already exists */}
-        {hasCmr && (
+        {hasCmr && canWrite && (
           <div className="mt-2 pt-2 border-t border-[#0f172b]/5">
             <Button
               size="sm"
@@ -415,12 +421,13 @@ export default function SendungDetailModal({
           level="body-xs"
           sx={{ color: "#57688e", fontWeight: 500, whiteSpace: "nowrap" }}
         >
-          Status ändern:
+          {canWrite ? "Status ändern:" : "Status:"}
         </Typography>
         <Select
           size="sm"
           value={sendung.status}
           onChange={handleStatusChange}
+          disabled={!canWrite}
           sx={{
             flex: 1,
             "--Select-focusedHighlight": "#155dfc",

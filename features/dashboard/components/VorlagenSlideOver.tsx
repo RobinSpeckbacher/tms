@@ -13,6 +13,7 @@ import {
   useDeleteTruckVorlage,
   useToggleTruckVorlageActive,
 } from "@/hooks/useTruckVorlagen";
+import { useDepartment } from "@/components/providers/DepartmentProvider";
 import { useRelationen } from "@/hooks/useRelationen";
 import { toast } from "react-toastify";
 import Button from "@mui/joy/Button";
@@ -36,6 +37,9 @@ export default function VorlagenSlideOver({
   open,
   onClose,
 }: VorlagenSlideOverProps) {
+  const { createBlockedReason } = useDepartment();
+  const canEdit = createBlockedReason === null;
+
   /* ── Data hooks ─────────────────────────────────────────────────────── */
   const { data: sendungVorlagen = [], isLoading: isSendungVorlagenLoading } =
     useVorlagen();
@@ -96,7 +100,7 @@ export default function VorlagenSlideOver({
 
   /* ── Slide-over action buttons ──────────────────────────────────────── */
   const listViewActions =
-    currentPageView === "list" ? (
+    currentPageView === "list" && canEdit ? (
       <Button
         size="sm"
         startDecorator={<Plus className="h-3 w-3" />}
@@ -160,6 +164,12 @@ export default function VorlagenSlideOver({
       actions={currentPageView === "list" ? listViewActions : formViewActions}
       width={580}
     >
+      {!canEdit && (
+        <p className="mb-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          {createBlockedReason}
+        </p>
+      )}
+
       {/* ── Tab navigation (only in list view) ──────────────────────── */}
       {currentPageView === "list" && (
         <Stack direction="row" spacing={0} sx={{ mb: 2 }}>
@@ -190,6 +200,7 @@ export default function VorlagenSlideOver({
         currentPageView === "list" && (
           <SendungVorlagenListPanel
             vorlagen={sendungVorlagen}
+            canEdit={canEdit}
             isLoading={isSendungVorlagenLoading}
             onEditVorlage={openSendungForm}
             onDeleteVorlage={(vorlageId) =>
@@ -272,6 +283,7 @@ export default function VorlagenSlideOver({
       {activeMainSection === "lkwVorlagen" && currentPageView === "list" && (
         <TruckVorlagenListPanel
           truckVorlagen={truckVorlagen}
+          canEdit={canEdit}
           isLoading={isTruckVorlagenLoading}
           onEditTruckVorlage={openTruckForm}
           onDeleteTruckVorlage={(truckVorlageId) =>

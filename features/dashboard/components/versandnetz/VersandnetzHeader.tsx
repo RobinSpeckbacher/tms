@@ -9,6 +9,7 @@ import {
   Plus,
   Route,
 } from "lucide-react";
+import { useDepartment } from "@/components/providers/DepartmentProvider";
 import type { Relation } from "@/hooks/useRelationen";
 import { RelationVisibilityFilterMenu } from "./VersandnetzSubcomponents";
 
@@ -52,6 +53,13 @@ export function VersandnetzHeader({
   onAddRelationClick,
   onCreateTruck,
 }: VersandnetzHeaderProps) {
+  const { canWrite, createBlockedReason } = useDepartment();
+  const createButtonProps = {
+    type: "button",
+    disabled: createBlockedReason !== null,
+    title: createBlockedReason ?? undefined,
+  } as const;
+
   return (
     <div className="flex items-center gap-3 px-4 h-11 bg-white border-b border-slate-200 shrink-0">
       {/* Nav arrows */}
@@ -136,23 +144,29 @@ export function VersandnetzHeader({
           <span>{filteredRelationenCount} Relationen</span>
         </div>
 
-        <button
-          onClick={onAddRelationClick}
-          className="flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px]
-                     font-medium text-slate-600 hover:bg-slate-50 transition-colors"
-        >
-          <Plus className="h-3 w-3" />
-          Relation
-        </button>
+        {canWrite && (
+          <>
+            <button
+              {...createButtonProps}
+              onClick={onAddRelationClick}
+              className="flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px]
+                         font-medium text-slate-600 hover:bg-slate-50 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Plus className="h-3 w-3" />
+              Relation
+            </button>
 
-        <button
-          onClick={onCreateTruck}
-          className="flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 text-[11px]
-                     font-semibold text-white hover:bg-blue-700 transition-colors"
-        >
-          <Plus className="h-3 w-3" />
-          Neuer LKW
-        </button>
+            <button
+              {...createButtonProps}
+              onClick={onCreateTruck}
+              className="flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 text-[11px]
+                         font-semibold text-white hover:bg-blue-700 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Plus className="h-3 w-3" />
+              Neuer LKW
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

@@ -301,7 +301,11 @@ function TruckFormInner({ open, truck, onClose }: TruckFormProps) {
 
       <TruckFormTabsSection
         vehicleTypeOptions={fahrzeugTypen}
-        relationOptions={relationen}
+        relationOptions={
+          truck
+            ? relationen.filter((r) => r.department_id === truck.department_id)
+            : relationen
+        }
         colorOptions={colorOptions}
         licensePlate={kennzeichen}
         onLicensePlateChange={setKennzeichen}

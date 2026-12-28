@@ -18,6 +18,7 @@ export function buildSendungFromVorlage(
   loadingDate: string,
 ) {
   return {
+    department_id: vorlage.department_id,
     referenz: buildSendungReferenz(loadingDate, vorlage.id),
     vorlage_id: vorlage.id,
     kunde_id: vorlage.kunde_id,
