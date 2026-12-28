@@ -4,7 +4,7 @@ import { useState } from "react";
 import { cn } from "@/utils/cn";
 import { AppSidebar } from "./AppSidebar";
 import { AppHeader } from "./AppHeader";
-import { ComplianceChatbotPanel } from "@/components/ai/ComplianceChatbotPanel";
+import { ChatPanel } from "@/components/ai/ChatPanel";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -12,11 +12,11 @@ interface AppShellProps {
 
 export function AppShell({ children }: AppShellProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [isComplianceChatOpen, setIsComplianceChatOpen] = useState(false);
+  const [isChatOpen, setIsChatOpen] = useState(false);
 
   const closeSidebar = () => setIsSidebarOpen(false);
   const toggleSidebar = () => setIsSidebarOpen((prev) => !prev);
-  const toggleComplianceChat = () => setIsComplianceChatOpen((prev) => !prev);
+  const toggleChat = () => setIsChatOpen((prev) => !prev);
 
   return (
     <div className="flex h-screen overflow-hidden bg-white">
@@ -50,15 +50,14 @@ export function AppShell({ children }: AppShellProps) {
 
       <button
         type="button"
-        onClick={toggleComplianceChat}
+        onClick={toggleChat}
         aria-label={
-          isComplianceChatOpen
-            ? "Compliance Chatbot schließen"
-            : "Compliance Chatbot öffnen"
+          isChatOpen
+            ? "KI-Assistent schließen"
+            : "KI-Assistent öffnen"
         }
-        className="fixed bottom-5 right-5 z-50 flex h-16 w-16 items-center justify-center rounded-full border border-blue-200 bg-blue-600 text-white shadow-lg shadow-blue-500/30 transition hover:scale-105 hover:bg-blue-700 active:scale-95"
+        className="fixed bottom-5 right-5 z-40 flex h-16 w-16 items-center justify-center rounded-full border border-blue-200 bg-blue-600 text-white shadow-lg shadow-blue-500/30 transition hover:scale-105 hover:bg-blue-700 active:scale-95"
       >
-        <span className="sr-only">Compliance AI</span>
         <svg
           viewBox="0 0 24 24"
           fill="none"
@@ -75,9 +74,9 @@ export function AppShell({ children }: AppShellProps) {
         </svg>
       </button>
 
-      <ComplianceChatbotPanel
-        isOpen={isComplianceChatOpen}
-        onClose={() => setIsComplianceChatOpen(false)}
+      <ChatPanel
+        isOpen={isChatOpen}
+        onClose={() => setIsChatOpen(false)}
       />
     </div>
   );

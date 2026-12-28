@@ -29,22 +29,6 @@ export const shipmentInputErrorStyles = {
   borderColor: "#ef4444",
 } as const;
 
-export const packagingUnitOptions = [
-  {
-    value: "europalette",
-    label: "Europalette (120×80)",
-    loadingMetersPerUnit: 0.4,
-  },
-  {
-    value: "industriepalette",
-    label: "Industriepalette (120×100)",
-    loadingMetersPerUnit: 0.5,
-  },
-  { value: "gitterbox", label: "Gitterbox (124×84)", loadingMetersPerUnit: 0.4 },
-  { value: "colli", label: "Colli / Karton", loadingMetersPerUnit: 0 },
-  { value: "sonstige", label: "Sonstige", loadingMetersPerUnit: 0 },
-] as const;
-
 export function ShipmentFormField({
   label,
   required,

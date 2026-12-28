@@ -23,7 +23,7 @@ const navigationItems: NavItem[] = [
   { label: "Routing Map", href: "/routing", icon: Map },
   { label: "KPI Tool", href: "/kpi", icon: BarChart3 },
   { label: "EDI-Anbindung", href: "/edi", icon: DatabaseZap },
-  { label: "RAG Configuration", href: "/rag-config", icon: BrainCircuit },
+  { label: "Wissensdatenbank", href: "/rag-config", icon: BrainCircuit },
 ];
 
 interface AppSidebarProps {

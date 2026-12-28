@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import dayjs from "dayjs";
 import SlideOver from "@/components/common/SlideOver";
 import {
@@ -11,8 +11,8 @@ import {
 import { toast } from "react-toastify";
 import Button from "@mui/joy/Button";
 import type { Unternehmen } from "@/hooks/useUnternehmen";
+import { calculateLoadingMeters } from "@/lib/packagingUnits";
 import {
-  packagingUnitOptions,
   ShipmentFormTabs,
   ShipmentHeaderSection,
 } from "./shipment-form/ShipmentFormSections";
@@ -103,22 +103,8 @@ export default function ShipmentForm({
     sendung?.verkaufspreis != null ? String(sendung.verkaufspreis) : "",
   );
 
-  const loadingMeters = useMemo(() => {
-    if (customLademeterValue) return customLademeterValue;
-    const matchingPackagingUnit = packagingUnitOptions.find(
-      (packagingOption) => packagingOption.value === packagingUnit,
-    );
-    if (
-      matchingPackagingUnit == null ||
-      matchingPackagingUnit.loadingMetersPerUnit === 0 ||
-      packageCount === ""
-    ) {
-      return "";
-    }
-    return (
-      matchingPackagingUnit.loadingMetersPerUnit * Number(packageCount)
-    ).toFixed(2);
-  }, [packagingUnit, packageCount, customLademeterValue]);
+  const loadingMeters =
+    customLademeterValue || calculateLoadingMeters(packagingUnit, packageCount);
 
   const resetForm = () => {
     setShipmentReference("");

@@ -8,8 +8,8 @@ import Select from "@mui/joy/Select";
 import Stack from "@mui/joy/Stack";
 import Typography from "@mui/joy/Typography";
 import PlzOrtInput from "@/components/common/PlzOrtInput";
+import { packagingUnitOptions } from "@/lib/packagingUnits";
 import {
-  packagingUnitOptions,
   shipmentInputStyles,
   ShipmentFormField,
 } from "./ShipmentFormSections";

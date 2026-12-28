@@ -20,6 +20,12 @@ and storage), TanStack Query, MUI Joy + Tailwind 4. UI text is German.
 - `services/` – OSRM routing, Nominatim geocoding, distance, CMR PDF generation.
   OSRM and Nominatim are public, rate-limited servers.
 - `lib/` – pure logic (recurrence, shipments from templates) and Supabase clients.
+- `lib/ai/`, `components/ai/`, `app/api/ai/` – chat assistant (Vercel AI SDK 7,
+  OpenAI). Its docs ship in `node_modules/ai/docs`; read them, the API changed a
+  lot between versions. The tools in `lib/ai/tools.ts` only read. Shipments are
+  created solely by the user confirming the draft card (`AuftragCard`).
+  Needs `OPENAI_API_KEY`; `OPENAI_CHAT_MODEL` is optional.
+- `features/knowledge/` – upload page for the documents the assistant searches.
 - `data/` – SQL migrations, applied by hand in the Supabase SQL editor.
   Incomplete: trucks, templates, companies and relations are not in the repo.
 - `docs/` – separate Docusaurus site with its own `package.json`.
