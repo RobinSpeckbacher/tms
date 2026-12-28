@@ -20,12 +20,11 @@ export function useDashboardRedirect(onError: (message: string) => void) {
   const { isLoaded, isSignedIn } = useAuth();
   const clerk = useClerk();
   const startedRef = useRef(false);
-  const [started, setStarted] = useState(false);
+  const [navigating, setNavigating] = useState(false);
 
   const goToDashboard = useCallback((url: string = DASHBOARD_URL) => {
     if (startedRef.current) return;
     startedRef.current = true;
-    setStarted(true);
     window.location.replace(url);
   }, []);
 
@@ -41,6 +40,7 @@ export function useDashboardRedirect(onError: (message: string) => void) {
       );
       return;
     }
+    setNavigating(true);
     goToDashboard(decorateUrl(DASHBOARD_URL));
   };
 
@@ -63,6 +63,6 @@ export function useDashboardRedirect(onError: (message: string) => void) {
   return {
     navigate,
     resumeExistingSession,
-    isRedirecting: started || isSignedIn === true,
+    isRedirecting: navigating || isSignedIn === true,
   };
 }
