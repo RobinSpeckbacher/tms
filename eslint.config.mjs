@@ -57,6 +57,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Docusaurus site with its own package.json and tooling.
+    "docs/**",
   ]),
 ]);
 

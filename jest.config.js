@@ -15,7 +15,7 @@ const config = {
     ],
   },
   testMatch: ["**/__tests__/**/*.test.ts", "**/*.test.ts"],
-  testPathIgnorePatterns: ["/node_modules/"],
+  testPathIgnorePatterns: ["/node_modules/", "/docs/"],
 };
 
 module.exports = config;
