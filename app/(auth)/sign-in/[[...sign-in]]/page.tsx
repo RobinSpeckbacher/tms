@@ -1,18 +1,17 @@
 "use client";
 
 import { useAuth, useSignIn } from "@clerk/nextjs";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Mail, Lock, ArrowRight } from "lucide-react";
+import { useDashboardRedirect } from "@/hooks/useDashboardRedirect";
 
 type Stage = "login" | "mfa";
 type MfaMethod = "email_code" | "totp";
 
 export default function SignInPage() {
   const { signIn, fetchStatus } = useSignIn();
-  const { isLoaded, isSignedIn } = useAuth();
-  const router = useRouter();
+  const { isLoaded } = useAuth();
   const [stage, setStage] = useState<Stage>("login");
   const [mfaMethod, setMfaMethod] = useState<MfaMethod>("email_code");
   const [email, setEmail] = useState("");
@@ -21,30 +20,13 @@ export default function SignInPage() {
   const [mfaCode, setMfaCode] = useState("");
   const [error, setError] = useState("");
 
+  const { navigate, resumeExistingSession, isRedirecting } =
+    useDashboardRedirect(setError);
+
   const loading = fetchStatus === "fetching" || !isLoaded;
 
-  // Users who are already signed in should not see the login form.
-  useEffect(() => {
-    if (isLoaded && isSignedIn) router.replace("/dashboard");
-  }, [isLoaded, isSignedIn, router]);
-
   async function finalize() {
-    const { error } = await signIn.finalize({
-      navigate: ({ session, decorateUrl }) => {
-        if (session.currentTask) {
-          setError(
-            "Your account has a pending task in Clerk. Please contact an administrator.",
-          );
-          return;
-        }
-        const url = decorateUrl("/dashboard");
-        if (url.startsWith("http")) {
-          window.location.href = url;
-        } else {
-          router.push(url);
-        }
-      },
-    });
+    const { error } = await signIn.finalize({ navigate });
     if (error) setError(error.longMessage ?? error.message);
   }
 
@@ -75,16 +57,12 @@ export default function SignInPage() {
     e.preventDefault();
     setError("");
 
-    if (isSignedIn === true) {
-      router.replace("/dashboard");
-      return;
-    }
-
     const { error: e1 } = await signIn.password({
       emailAddress: email,
       password,
     });
     if (e1) {
+      if (await resumeExistingSession(e1)) return;
       setError(e1.longMessage ?? e1.message);
       return;
     }
@@ -110,6 +88,7 @@ export default function SignInPage() {
         ? await signIn.mfa.verifyTOTP({ code: mfaCode })
         : await signIn.mfa.verifyEmailCode({ code: mfaCode });
     if (e1) {
+      if (await resumeExistingSession(e1)) return;
       setError(e1.longMessage ?? e1.message);
       return;
     }
@@ -126,6 +105,10 @@ export default function SignInPage() {
     setStage("login");
     setError("");
     setMfaCode("");
+  }
+
+  if (isRedirecting) {
+    return <p className="text-sm text-[#57688e]">Redirecting to dashboard…</p>;
   }
 
   /* ── MFA stage ────────────────────────────────────────────────── */
