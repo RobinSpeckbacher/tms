@@ -1,6 +1,6 @@
 import type { Schedule } from "./schedule";
 import { getTourFingerprint, type TourSendung } from "./stops";
-import type { RouteResult, Stop } from "./types";
+import type { Parking, RouteResult, Stop } from "./types";
 
 /**
  * Saved routes. For now they are kept in this browser only; a table with the
@@ -16,6 +16,8 @@ export interface SavedRoute {
   schedule: Schedule;
   /** As typed, "" if empty */
   costs: { pricePerKm: string; fixedCosts: string; toll: string };
+  /** Parking areas chosen for the breaks, missing in older routes. */
+  pauses?: Parking[];
   profile: string;
   calculatedAt: string;
   /** Shipments on the truck that were left out of the route. */

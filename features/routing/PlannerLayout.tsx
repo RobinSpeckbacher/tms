@@ -12,7 +12,7 @@ export function PlannerLayout({
 }) {
   return (
     <div className="-m-6 flex flex-1 flex-col min-[1000px]:min-h-0 min-[1000px]:flex-row">
-      <div className="flex shrink-0 flex-col border-slate-200 bg-white max-[999px]:border-b min-[1000px]:min-h-0 min-[1000px]:w-[380px] min-[1000px]:border-r">
+      <div className="flex shrink-0 flex-col border-slate-200 bg-white max-[999px]:border-b min-[1000px]:min-h-0 min-[1000px]:w-[400px] min-[1000px]:border-r">
         <div className="shrink-0 border-b border-slate-200 p-4">{header}</div>
         <div className="flex-1 min-[1000px]:min-h-0 min-[1000px]:overflow-y-auto">
           {children}

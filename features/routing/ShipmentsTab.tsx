@@ -3,7 +3,9 @@ import { Plus, Search } from "lucide-react";
 import { inputClass } from "@/features/admin/adminShared";
 import type { SendungRow } from "@/hooks/useSendungen";
 import { cn } from "@/utils/cn";
+import type { LoadState } from "@/lib/routing/load";
 import { formatDate, formatWeight } from "@/utils/formatters";
+import { LoadMeter } from "./LoadMeter";
 
 function ShipmentText({ sendung }: { sendung: SendungRow }) {
   const details = [
@@ -35,6 +37,8 @@ export function ShipmentsTab({
   openSendungen,
   onAssign,
   isAssigning,
+  loads,
+  capacity,
 }: {
   sendungen: SendungRow[];
   excludedIds: string[];
@@ -43,6 +47,9 @@ export function ShipmentsTab({
   /** null without write access */
   onAssign: ((sendung: SendungRow) => void) | null;
   isAssigning: boolean;
+  /** On board after each stop */
+  loads: LoadState[];
+  capacity: { kg: number; ldm: number };
 }) {
   const [query, setQuery] = useState("");
   const words = query.toLowerCase().split(/\s+/);
@@ -52,8 +59,27 @@ export function ShipmentsTab({
     return words.every((word) => text.includes(word));
   });
 
+  const peakTons = Math.max(0, ...loads.map((load) => load.kg)) / 1000;
+  const peakLdm = Math.max(0, ...loads.map((load) => load.ldm));
+
   return (
     <div className="space-y-6">
+      {(peakTons > 0 || peakLdm > 0) && (
+        <section>
+          <h2 className="text-sm font-semibold text-slate-900">
+            Höchste Auslastung
+          </h2>
+          <div className="mt-2 grid grid-cols-2 gap-4">
+            <LoadMeter value={peakTons} limit={capacity.kg / 1000} unit="t" />
+            <LoadMeter value={peakLdm} limit={capacity.ldm} unit="ldm" />
+          </div>
+          {loads.some((load) => load.isWeightMissing) && (
+            <p className="mt-1 text-xs text-amber-800">
+              Bei mindestens einer Sendung fehlt das Gewicht.
+            </p>
+          )}
+        </section>
+      )}
       <section>
         <h2 className="text-sm font-semibold text-slate-900">Auf diesem LKW</h2>
         {sendungen.length === 0 ? (

@@ -25,7 +25,12 @@ and storage), TanStack Query, MUI Joy + Tailwind 4. UI text is German.
   Saved routes live in `localStorage` (`savedRoute.ts`), the truck details of the
   dashboard calculate with them. Toll rates are in `tollTariffs.ts` with their
   source; the assistant's toll knowledge is generated from the same file.
-  Optional: `OSRM_URL`, `NOMINATIM_URL`, `NOMINATIM_USER_AGENT`,
+  Hints come from `useRouteInsights.ts`: driving bans, ROLA trains and terminals
+  are hand-kept data with source and date in `drivingBans.ts`/`intermodal.ts`
+  (ROLA timetable valid until 11.12.2027); traffic, weather and suggestions are
+  live. The played tour runs outside of React (`tripClock.ts`), nothing may
+  render per frame.
+  Optional: `OSRM_URL`, `NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `PHOTON_URL`,
   `NEXT_PUBLIC_MAP_STYLE_URL`.
 - `services/` – browser clients of those route handlers, CMR PDF generation.
 - `lib/` – pure logic (recurrence, shipments from templates) and Supabase clients.

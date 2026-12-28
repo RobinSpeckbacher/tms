@@ -45,8 +45,53 @@ export function CostSection({
     </label>
   );
 
+  const isEstimated = fields.toll.trim() === "" && estimate !== null;
+  const items = [
+    { label: "Kilometer", amount: costs.distanceCosts, color: "bg-[#155dfc]" },
+    {
+      label: isEstimated ? "Maut (Schätzung)" : "Maut",
+      amount: costs.toll,
+      color: "bg-[#eda100]",
+    },
+    { label: "Fixkosten", amount: costs.fixedCosts, color: "bg-[#7c3aed]" },
+  ];
+  const sum = items.reduce((total, { amount }) => total + (amount ?? 0), 0);
+
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      <div>
+        <p className="text-xs text-slate-500">Gesamtkosten</p>
+        <p className="text-2xl font-semibold tabular-nums text-slate-900">
+          {money(costs.total)}
+        </p>
+        {sum > 0 && (
+          <div aria-hidden className="mt-2 flex h-3 gap-0.5 overflow-hidden rounded">
+            {items.map(({ label, amount, color }) =>
+              amount === null || amount === 0 ? null : (
+                <span
+                  key={label}
+                  className={color}
+                  style={{ width: `${(amount / sum) * 100}%` }}
+                />
+              ),
+            )}
+          </div>
+        )}
+        <dl className="mt-3 space-y-1.5 text-sm tabular-nums text-slate-700">
+          {items.map(({ label, amount, color }) => (
+            <div key={label} className="flex items-center gap-2">
+              <span className={cn("h-2.5 w-2.5 rounded-sm", color)} />
+              <dt className="flex-1">{label}</dt>
+              <dd className="font-medium text-slate-900">{money(amount)}</dd>
+            </div>
+          ))}
+        </dl>
+        {costs.total === null && sum > 0 && (
+          <p className="mt-2 text-xs text-slate-500">
+            Trage die offenen Werte ein, dann steht hier die Summe.
+          </p>
+        )}
+      </div>
       <div className="grid grid-cols-3 gap-2">
         {field("pricePerKm", "Preis pro km (€)", "offen")}
         {field("fixedCosts", "Fixkosten (€)", "offen")}
@@ -61,17 +106,6 @@ export function CostSection({
           Bitte Zahlen im Format 1.234,56 eingeben.
         </p>
       )}
-      <dl className="grid grid-cols-[1fr_auto] gap-y-1 text-sm tabular-nums text-slate-700">
-        <dt>Kilometerkosten</dt>
-        <dd className="text-right">{money(costs.distanceCosts)}</dd>
-        <dt>Maut{fields.toll.trim() === "" && estimate !== null && " (Schätzung)"}</dt>
-        <dd className="text-right">{money(costs.toll)}</dd>
-        <dt className="font-semibold text-slate-900">Gesamt</dt>
-        <dd className="text-right font-semibold text-slate-900">
-          {money(costs.total)}
-        </dd>
-      </dl>
-
       {estimate !== null && (
         <details className="text-xs text-slate-600">
           <summary className="cursor-pointer font-medium text-slate-700">

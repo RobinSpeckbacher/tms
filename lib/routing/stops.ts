@@ -172,3 +172,39 @@ export function getTourFingerprint(sendungen: TourSendung[]): string {
       .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
   );
 }
+
+/** First and last stop of a tour, whatever happens there. */
+export function getRole(stops: Stop[], index: number): "start" | "end" | null {
+  const { type } = stops[index];
+  if (type === "start" || type === "end") return type;
+  if (stops.length < 2) return null;
+  return index === 0 ? "start" : index === stops.length - 1 ? "end" : null;
+}
+
+/** Puts a new start or end in the place of the current one. */
+export const replaceEndpoint = (stops: Stop[], stop: Stop): Stop[] =>
+  insertStop(
+    stops.filter((s) => s.type !== stop.type),
+    stop,
+  );
+
+/** The same way back. */
+export const reverseStops = (stops: Stop[]): Stop[] =>
+  stops
+    .map((stop): Stop => {
+      if (stop.type === "start") return { ...stop, type: "end" };
+      return stop.type === "end" ? { ...stop, type: "start" } : stop;
+    })
+    .reverse();
+
+/** Adds a stop to the leg that contains a kilometre of the route. */
+export function insertAtKm(
+  stops: Stop[],
+  legs: { distance: number }[],
+  km: number,
+  stop: Stop,
+): Stop[] {
+  let end = 0;
+  const leg = legs.findIndex(({ distance }) => (end += distance / 1000) >= km);
+  return stops.toSpliced(leg === -1 ? legs.length : leg + 1, 0, stop);
+}

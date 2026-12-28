@@ -22,6 +22,7 @@ export type DrivingRules = typeof DRIVING_RULES;
 
 export const PROFILE = {
   id: "car-80",
+  shortNotice: "PKW-Profil: Höhe und Gewicht werden nicht geprüft",
   notice:
     "PKW-Profil: Höhen- und Gewichtsbeschränkungen werden nicht geprüft. Fahrzeiten sind auf 80 km/h begrenzt.",
 } as const;

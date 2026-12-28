@@ -1,19 +1,18 @@
 import { useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronDown, Coffee, GripVertical, Trash2 } from "lucide-react";
+import { ChevronDown, GripVertical, Trash2 } from "lucide-react";
 import { inputClass } from "@/features/admin/adminShared";
 import { formatClock, type ScheduleEntry } from "@/lib/routing/schedule";
 import {
   STOP_TYPE_LABELS,
   type GeocodeHit,
-  type RouteLeg,
   type Stop,
   type StopType,
 } from "@/lib/routing/types";
 import { cn } from "@/utils/cn";
-import { formatDecimal, formatMinutes } from "@/utils/formatters";
-import { STOP_COLORS } from "./stopColors";
+import { formatMinutes } from "@/utils/formatters";
+import { END_COLOR, START_COLOR, STOP_COLORS } from "./stopColors";
 
 /** State of the address search while a stop has no position. */
 export type StopLookup =
@@ -26,15 +25,16 @@ interface StopItemProps {
   stop: Stop;
   number: number;
   isLast: boolean;
-  /** Way to the next stop and the breaks on it. */
-  nextLeg: RouteLeg | null;
-  nextBreak: number;
+  /** Way to the next stop */
+  leg: React.ReactNode;
   /** Date of each day of the tour, "31.12.2026" */
   getDayLabel: (day: number) => string;
   entry: ScheduleEntry | null;
   lookup: StopLookup | null;
   showApproximate: boolean;
   isOffRoad: boolean;
+  role: "start" | "end" | null;
+  onHover: (isHovered: boolean) => void;
   onChange: (changes: Partial<Stop>) => void;
   onChangeType: (type: StopType) => void;
   onRemove: () => void;
@@ -45,13 +45,14 @@ export function StopItem({
   stop,
   number,
   isLast,
-  nextLeg,
-  nextBreak,
+  leg,
   getDayLabel,
   entry,
   lookup,
   showApproximate,
   isOffRoad,
+  role,
+  onHover,
   onChange,
   onChangeType,
   onRemove,
@@ -75,6 +76,8 @@ export function StopItem({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
+      onMouseEnter={() => onHover(true)}
+      onMouseLeave={() => onHover(false)}
       className={cn("relative bg-white", isDragging && "z-10 rounded-md shadow-lg")}
     >
       {!isLast && (
@@ -92,7 +95,14 @@ export function StopItem({
           aria-label={`Stopp ${number} verschieben`}
           title="Ziehen zum Verschieben"
           className="relative flex h-7 w-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-full text-xs font-semibold text-white ring-4 ring-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-          style={{ backgroundColor: STOP_COLORS[stop.type] }}
+          style={{
+            backgroundColor:
+              role === "start"
+                ? START_COLOR
+                : role === "end"
+                  ? END_COLOR
+                  : STOP_COLORS[stop.type],
+          }}
         >
           <span className="group-hover:invisible">{number}</span>
           <GripVertical className="invisible absolute h-4 w-4 group-hover:visible" />
@@ -115,6 +125,11 @@ export function StopItem({
           </div>
           <div className="flex items-baseline justify-between gap-2 text-xs text-slate-500">
             <p className="truncate">
+              {role !== null && stop.type !== role && (
+                <span className="font-semibold text-slate-700">
+                  {STOP_TYPE_LABELS[role]},{" "}
+                </span>
+              )}
               {STOP_TYPE_LABELS[stop.type]}
               {stop.sendungRef !== null && ` · ${stop.sendungRef}`}
               {rest.length > 0 && ` · ${rest.join(", ")}`}
@@ -243,23 +258,7 @@ export function StopItem({
         </div>
       )}
 
-      {!isLast && (
-        <p className="ml-10 flex min-h-9 flex-wrap items-center gap-x-3 py-2 text-xs tabular-nums text-slate-500">
-          {nextLeg !== null && (
-            <span>
-              {nextLeg.distance < 100
-                ? "Gleicher Ort"
-                : `${formatDecimal(nextLeg.distance / 1000, 0)} km · ${formatMinutes(nextLeg.duration / 60)}`}
-            </span>
-          )}
-          {nextBreak > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">
-              <Coffee className="h-3 w-3" />
-              {formatMinutes(nextBreak)} Pause
-            </span>
-          )}
-        </p>
-      )}
+      {!isLast && leg}
     </li>
   );
 }
@@ -312,7 +311,7 @@ function LookupState({
   );
 }
 
-export function HitList({
+function HitList({
   hits,
   onSelect,
 }: {

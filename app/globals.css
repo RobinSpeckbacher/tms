@@ -92,3 +92,19 @@ body {
   cursor: pointer;
   transition: background-color 0.15s ease;
 }
+
+/* Bubbles of the route map, see features/routing/mapParts.tsx */
+.tms-popup {
+  /* Above the pins */
+  z-index: 10;
+}
+.tms-popup .maplibregl-popup-content {
+  padding: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  font-family: inherit;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 0.18);
+}
+.tms-popup:not(.tms-popup-interactive) .maplibregl-popup-content {
+  pointer-events: none;
+}

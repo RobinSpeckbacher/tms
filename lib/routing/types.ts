@@ -11,12 +11,13 @@ export interface AddressQuery {
   country: string;
 }
 
-export type StopType = "start" | "load" | "unload" | "end";
+export type StopType = "start" | "load" | "unload" | "via" | "end";
 
 export const STOP_TYPE_LABELS: Record<StopType, string> = {
   start: "Start",
   load: "Laden",
   unload: "Entladen",
+  via: "Zwischenziel",
   end: "Ziel",
 };
 
@@ -60,12 +61,22 @@ export interface RoadSegment {
   coordinates: [number, number][];
 }
 
+/** Part of the route in one country. */
+export interface CountrySpan {
+  /** "AT", "DE" or "other" */
+  country: string;
+  fromKm: number;
+  toKm: number;
+}
+
 export interface RouteResult {
   distance: number;
   duration: number;
   legs: RouteLeg[];
   geometry: [number, number][];
   roads: RoadSegment[];
+  /** Missing in routes saved by older versions. */
+  countries?: CountrySpan[];
 }
 
 export type RoutingErrorCode =
@@ -83,4 +94,42 @@ export interface RoutingErrorBody {
 export interface MatrixResult {
   /** Seconds, limited to the truck speed */
   durations: number[][];
+}
+
+export interface TrafficEvent {
+  id: string;
+  kind: "jam" | "warning" | "closure" | "roadworks";
+  title: string;
+  /** "Hannover → Dortmund" */
+  direction: string;
+  detail: string;
+  delayMinutes: number;
+  /** Metres, null if not limited or unknown */
+  maxWidth: number | null;
+  position: Coord;
+  /** Kilometre of the route */
+  km: number;
+}
+
+export interface Parking {
+  id: string;
+  name: string;
+  position: Coord;
+  km: number;
+  /** null: not known */
+  truckSpaces: number | null;
+}
+
+export interface RoadsideResult {
+  traffic: TrafficEvent[];
+  parking: Parking[];
+  /** A source did not answer. */
+  isIncomplete: boolean;
+}
+
+export interface WeatherAt {
+  temperature: number;
+  windKmh: number;
+  /** Symbol name of MET Norway without day or night, "lightrain" */
+  symbol: string;
 }

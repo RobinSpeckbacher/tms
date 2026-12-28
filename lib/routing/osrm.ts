@@ -1,7 +1,9 @@
 import borders from "./borders.json";
 import { ROUTING_CONFIG } from "./config";
+import { createRouteLine } from "./geo";
 import type {
   Coord,
+  CountrySpan,
   MatrixResult,
   RoadSegment,
   RouteResult,
@@ -117,13 +119,32 @@ export function toRouteResult(route: OsrmRoute): RouteResult {
       0,
     ),
   }));
+  const geometry = route.geometry.coordinates.map(round);
   return {
     distance: route.distance,
     duration: legs.reduce((sum, leg) => sum + leg.duration, 0),
     legs,
-    geometry: route.geometry.coordinates.map(round),
+    geometry,
     roads: collectRoads(route),
+    countries: collectCountries(geometry, route.distance / 1000),
   };
+}
+
+/** Looks up the country every few kilometres, which is exact enough here. */
+function collectCountries(geometry: Point[], totalKm: number): CountrySpan[] {
+  const { points, km } = createRouteLine(geometry, totalKm);
+  const spans: CountrySpan[] = [];
+  let nextKm = 0;
+  for (const [i, point] of points.entries()) {
+    if (km[i] < nextKm) continue;
+    nextKm = km[i] + 2;
+    const country = findCountry(point);
+    const previous = spans.at(-1);
+    if (previous?.country === country) continue;
+    if (previous !== undefined) previous.toKm = km[i];
+    spans.push({ country, fromKm: km[i], toKm: totalKm });
+  }
+  return spans;
 }
 
 function round([lon, lat]: Point): Point {

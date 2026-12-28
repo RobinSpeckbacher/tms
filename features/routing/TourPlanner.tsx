@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import dayjs from "dayjs";
 import Link from "next/link";
 import {
   closestCenter,
@@ -29,9 +30,13 @@ import {
 } from "@/features/admin/adminShared";
 import type { SendungRow } from "@/hooks/useSendungen";
 import { useAssignSendung } from "@/hooks/useTruckSendungen";
-import { DRIVING_RULES, PROFILE, ROUTING_CONFIG } from "@/lib/routing/config";
+import { PROFILE, ROUTING_CONFIG } from "@/lib/routing/config";
 import { parseGermanNumber } from "@/lib/routing/costs";
+import { addDays } from "@/lib/routing/drivingBans";
+import { createRouteLine, projectToLine } from "@/lib/routing/geo";
+import { computeLoads } from "@/lib/routing/load";
 import { optimizeOrder } from "@/lib/routing/optimize";
+import { placePauses, type PlannedBreak } from "@/lib/routing/pauses";
 import { getRouteCosts } from "@/lib/routing/plannedRoute";
 import type { Tour } from "@/lib/routing/tours";
 import {
@@ -41,7 +46,7 @@ import {
 } from "@/lib/routing/savedRoute";
 import {
   computeSchedule,
-  formatClock,
+  getLegPauses,
   parseTime,
   type Schedule,
 } from "@/lib/routing/schedule";
@@ -49,41 +54,50 @@ import {
   buildTourStops,
   createStop,
   getOrderProblem,
+  getRole,
   getTourFingerprint,
+  insertAtKm,
   insertStop,
+  replaceEndpoint,
+  reverseStops,
 } from "@/lib/routing/stops";
 import { estimateToll } from "@/lib/routing/toll";
 import { getRate } from "@/lib/routing/tollTariffs";
 import type {
   Coord,
   GeocodeHit,
+  Parking,
   RouteResult,
   Stop,
   StopType,
 } from "@/lib/routing/types";
 import { lookupAddress, reverseGeocode } from "@/services/geocodingService";
-import {
-  fetchMatrix,
-  fetchRoutes,
-  RouteRequestError,
-} from "@/services/osrmService";
+import { fetchMatrix, fetchRoutes } from "@/services/osrmService";
 import { cn } from "@/utils/cn";
-import {
-  formatDate,
-  formatDecimal,
-  formatEuro,
-  formatMinutes,
-} from "@/utils/formatters";
+import { formatDate, formatDecimal, formatEuro } from "@/utils/formatters";
 import { AddStop } from "./AddStop";
+import { Alternatives } from "./Alternatives";
+import { buildMapStops } from "./buildMapStops";
 import { CostSection, type CostFields } from "./CostSection";
+import { DayBand } from "./DayBand";
+import { FreeRouteForm } from "./FreeRouteForm";
+import { setHighlightedStop } from "./highlight";
+import { HintsTab } from "./HintsTab";
+import { type BreakActions, LegRow } from "./LegRow";
 import { MapArea } from "./MapArea";
 import { OptimizeDialog, type OrderProposal } from "./OptimizeDialog";
 import { PlannerLayout } from "./PlannerLayout";
+import {
+  RouteErrorMessage,
+  ScheduleWarnings,
+  TripSummary,
+} from "./plannerParts";
+import type { MapFocus } from "./RoutingMap";
 import { ShipmentsTab } from "./ShipmentsTab";
 import { StatusMessage } from "./StatusMessage";
-import { STOP_COLORS } from "./stopColors";
 import { StopItem, type StopLookup } from "./StopItem";
 import { useRoute } from "./useRoute";
+import { useRouteInsights } from "./useRouteInsights";
 
 interface TourPlannerProps {
   tenantId: string;
@@ -98,8 +112,9 @@ interface TourPlannerProps {
   onBack: () => void;
 }
 
-type Tab = "stops" | "shipments" | "costs";
+type Tab = "route" | "stops" | "shipments" | "hints" | "costs";
 const NO_SENDUNGEN: SendungRow[] = [];
+const NO_PAUSES: { parking: Parking; km: number }[] = [];
 
 const toInput = (value: number | null | undefined) =>
   value == null ? "" : String(value).replace(".", ",");
@@ -132,12 +147,14 @@ export function TourPlanner({
   );
   /** Loaded from here, so they are no reason to call the route outdated. */
   const [addedIds, setAddedIds] = useState<string[]>([]);
-  const [tab, setTab] = useState<Tab>("stops");
-  const [isAdding, setIsAdding] = useState(truck === null);
+  const [tab, setTab] = useState<Tab>(truck === null ? "route" : "stops");
+  const [isAdding, setIsAdding] = useState(false);
   const [startTime, setStartTime] = useState(
     () =>
       saved?.startTime ??
-      (truck?.ladezeit?.slice(0, 5) || ROUTING_CONFIG.defaultStartTime),
+      (truck === null
+        ? getNextDeparture()
+        : truck.ladezeit?.slice(0, 5) || ROUTING_CONFIG.defaultStartTime),
   );
   const [costFields, setCostFields] = useState<CostFields>(
     () =>
@@ -147,9 +164,15 @@ export function TourPlanner({
         toll: "",
       },
   );
+  /** Parking areas chosen for the breaks of the driver */
+  const [pauses, setPauses] = useState<Parking[]>(() => saved?.pauses ?? []);
+  const [openBreakKm, setOpenBreakKm] = useState<number | null>(null);
   const [orderProblem, setOrderProblem] = useState<string | null>(null);
   const [isPicking, setIsPicking] = useState(false);
   const [chosenType, setChosenType] = useState<StopType | null>(null);
+  /** Set on the map: the user already sees them, so the view stays. */
+  const [mapSetIds, setMapSetIds] = useState<string[]>([]);
+  const [focus, setFocus] = useState<MapFocus | null>(null);
   const [proposal, setProposal] = useState<OrderProposal | null>(null);
 
   /* ── Positions ─────────────────────────────────────────────────── */
@@ -211,6 +234,16 @@ export function TourPlanner({
 
   /* ── Timetable and costs ───────────────────────────────────────── */
   const startMinutes = parseTime(startTime) ?? 0;
+  const placedPauses = useMemo(
+    () =>
+      route === null || pauses.length === 0
+        ? NO_PAUSES
+        : placePauses(
+            createRouteLine(route.geometry, route.distance / 1000),
+            pauses,
+          ),
+    [route, pauses],
+  );
   const schedule =
     route === null
       ? null
@@ -218,6 +251,11 @@ export function TourPlanner({
           startMinutes,
           placedStops,
           route.legs.map((leg) => leg.duration),
+          undefined,
+          getLegPauses(
+            route.legs,
+            placedPauses.map(({ km }) => km),
+          ),
         );
   const estimate = useMemo(
     () => (shownRoute === null ? null : estimateToll(shownRoute.roads, date)),
@@ -226,6 +264,20 @@ export function TourPlanner({
   const isInvalid = (value: string) =>
     value.trim() !== "" && parseGermanNumber(value) === null;
   const costs = getRouteCosts(route, estimate, costFields);
+
+  const insights = useRouteInsights({
+    routes,
+    route,
+    stops: placedStops,
+    schedule,
+    startMinutes,
+    date,
+    pauses: placedPauses,
+    openBreakKm,
+  });
+  const goods = new Map(sendungen.map((s) => [s.id, s]));
+  const loads = truck === null ? null : computeLoads(placedStops, goods);
+  const getDayLabel = (day: number) => formatDate(addDays(date, day));
 
   /* ── Editing ───────────────────────────────────────────────────── */
   const update = (id: string, changes: Partial<Stop>) =>
@@ -257,14 +309,36 @@ export function TourPlanner({
     );
   };
 
-  const has = (type: StopType) => stops.some((s) => s.type === type);
-  const newType =
-    chosenType ??
-    (truck === null && !has("start")
-      ? "start"
-      : truck === null && !has("end")
-        ? "end"
-        : "load");
+  const newType = chosenType ?? (truck === null ? "via" : "load");
+
+  const breakActions: BreakActions = {
+    isLoading: insights.isParkingLoading,
+    openKm: openBreakKm,
+    onToggle: ({ km, spots }: PlannedBreak) => {
+      const isOpening = openBreakKm !== km && spots.length > 0;
+      setOpenBreakKm(isOpening ? km : null);
+      if (isOpening)
+        setFocus({
+          coord: spots[Math.floor(spots.length / 2)].parking.position,
+          zoom: 8.5,
+        });
+    },
+    onChoose: (parking) => {
+      setPauses([...pauses, parking]);
+      setOpenBreakKm(null);
+    },
+    onRemove: ({ id }) => setPauses(pauses.filter((p) => p.id !== id)),
+  };
+  const handleSelectPoint = (id: string) => {
+    for (const pause of insights.breaks) {
+      if (id === `break-${pause.km}`) {
+        if (tab !== "hints") setTab("stops");
+        breakActions.onToggle(pause);
+      }
+      const spot = pause.spots.find(({ parking }) => id === `parking-${parking.id}`);
+      if (spot !== undefined) breakActions.onChoose(spot.parking);
+    }
+  };
 
   /** Takes a shipment into the route or leaves it out; it stays on the truck. */
   const toggleSendung = (sendung: SendungRow, isIncluded: boolean) => {
@@ -298,19 +372,35 @@ export function TourPlanner({
     );
   };
 
-  const addStop = (hit: GeocodeHit) => {
-    if (stops.length >= ROUTING_CONFIG.maxStops) {
-      toast.error(`Mehr als ${ROUTING_CONFIG.maxStops} Stopps sind nicht möglich.`);
-      return null;
-    }
-    const stop = createStop(newType, {
+  const isFull = () => {
+    if (stops.length < ROUTING_CONFIG.maxStops) return false;
+    toast.error(`Mehr als ${ROUTING_CONFIG.maxStops} Stopps sind nicht möglich.`);
+    return true;
+  };
+  const toStop = (type: StopType, hit: GeocodeHit) =>
+    createStop(type, {
       address: hit.label,
       coord: hit.coord,
       isApproximate: hit.precision === "place",
     });
+
+  const addStop = (hit: GeocodeHit, type = newType) => {
+    if (isFull()) return null;
+    const stop = toStop(type, hit);
     applyOrder(insertStop(stops, stop));
     setChosenType(null);
     return stop.id;
+  };
+
+  const setEndpoint = (type: "start" | "end", hit: GeocodeHit) => {
+    const stop = toStop(type, hit);
+    applyOrder(replaceEndpoint(stops, stop));
+    return stop.id;
+  };
+
+  const removeStop = (id: string) => {
+    setOrderProblem(null);
+    setStops(stops.filter((s) => s.id !== id));
   };
 
   const loadAddress = async (id: string, coord: Coord) => {
@@ -319,15 +409,47 @@ export function TourPlanner({
     update(id, { address: address ?? point });
   };
 
-  const handlePick = (coord: Coord) => {
-    setIsPicking(false);
-    const id = addStop({
+  /** For a place on the map, whose address is looked up afterwards. */
+  const setOnMap = (coord: Coord, add: (hit: GeocodeHit) => string | null) => {
+    const id = add({
       label: "Adresse wird gesucht…",
       coord,
       precision: "address",
     });
-    if (id !== null) void loadAddress(id, coord);
+    if (id === null) return;
+    setMapSetIds((prev) => [...prev, id]);
+    void loadAddress(id, coord);
   };
+
+  const handlePick = (coord: Coord) => {
+    setIsPicking(false);
+    setOnMap(coord, addStop);
+  };
+
+  /** Without a kilometre the leg that passes closest is used. */
+  const addVia = (coord: Coord, km?: number) =>
+    setOnMap(coord, (hit) => {
+      if (route === null) return addStop(hit, "via");
+      if (isFull()) return null;
+      const stop = toStop("via", hit);
+      const line = createRouteLine(route.geometry, route.distance / 1000);
+      const at = km ?? projectToLine(line, coord).km;
+      applyOrder(insertAtKm(stops, route.legs, at, stop));
+      return stop.id;
+    });
+
+  const mapMenu = [
+    {
+      label: "Als Start setzen",
+      onSelect: (coord: Coord) =>
+        setOnMap(coord, (hit) => setEndpoint("start", hit)),
+    },
+    { label: "Als Zwischenziel setzen", onSelect: (coord: Coord) => addVia(coord) },
+    {
+      label: "Als Ziel setzen",
+      onSelect: (coord: Coord) => setOnMap(coord, (hit) => setEndpoint("end", hit)),
+    },
+  ];
 
   const handleMoveStop = (id: string, coord: Coord) => {
     update(id, {
@@ -391,6 +513,7 @@ export function TourPlanner({
       schedule,
       costs: costFields,
       excludedIds,
+      pauses,
       profile: PROFILE.id,
       calculatedAt,
       fingerprint,
@@ -412,27 +535,22 @@ export function TourPlanner({
       getTourFingerprint(sendungen.filter((s) => !addedIds.includes(s.id)));
   const isDirty =
     saved === null ||
-    JSON.stringify([saved.stops, saved.startTime, saved.costs]) !==
-      JSON.stringify([placedStops, startTime, costFields]);
+    JSON.stringify([
+      saved.stops,
+      saved.startTime,
+      saved.costs,
+      saved.pauses ?? [],
+    ]) !== JSON.stringify([placedStops, startTime, costFields, pauses]);
 
   /* ── Map data ──────────────────────────────────────────────────── */
-  const mapStops = placedStops.flatMap((stop) =>
-    stop.coord === null
-      ? []
-      : [{
-          id: stop.id,
-          label: placedStops
-            .flatMap((other, j) =>
-              other.coord?.lon === stop.coord?.lon &&
-              other.coord?.lat === stop.coord?.lat
-                ? [j + 1]
-                : [],
-            )
-            .join("/"),
-          coord: stop.coord,
-          color: STOP_COLORS[stop.type],
-        }],
-  );
+  const mapStops = buildMapStops({
+    stops: placedStops,
+    schedule,
+    sendungen,
+    loads,
+    weather: insights.weather,
+    getDayLabel,
+  });
   const tollPoints = useMemo(
     () =>
       (estimate?.items ?? []).flatMap(({ section, amount }) => {
@@ -455,7 +573,8 @@ export function TourPlanner({
 
   const included = sendungen.filter((s) => !excludedIds.includes(s.id)).length;
   const tabs: { id: Tab; label: string }[] = [
-    { id: "stops", label: `Ablauf (${stops.length})` },
+    ...(truck === null ? [{ id: "route" as const, label: "Route" }] : []),
+    { id: "stops", label: truck === null ? "Zeitplan" : "Ablauf" },
     ...(truck === null
       ? []
       : [
@@ -464,15 +583,23 @@ export function TourPlanner({
             label: `Sendungen (${included === sendungen.length ? included : `${included}/${sendungen.length}`})`,
           },
         ]),
+    { id: "hints", label: "Hinweise" },
     { id: "costs", label: "Kosten" },
   ];
-  const lastArrival = Math.round(schedule?.entries.at(-1)?.arrival ?? 0);
-  const lastDay = Math.floor(lastArrival / 1440);
+  const lastArrival = schedule?.entries.at(-1)?.arrival;
   // One note is enough if no address could be found exactly.
   const isAllApproximate =
     placedStops.length > 1 && placedStops.every((s) => s.isApproximate);
   const lateCount =
     schedule?.entries.filter((entry) => entry.lateMinutes > 0).length ?? 0;
+  const alternatives = routes.length > 1 && route !== null && (
+    <Alternatives
+      routes={routes}
+      shownRoute={shownRoute}
+      date={date}
+      onSelect={selectRoute}
+    />
+  );
 
   return (
     <PlannerLayout
@@ -508,6 +635,17 @@ export function TourPlanner({
                 </p>
               )}
             </div>
+            {onDateChange !== undefined && (
+              <input
+                type="date"
+                aria-label="Tag der Tour"
+                value={date}
+                onChange={(e) => {
+                  if (e.target.value !== "") onDateChange(e.target.value);
+                }}
+                className={cn(inputClass, "w-36 shrink-0 px-2 py-1")}
+              />
+            )}
             {truck !== null && (
               <Link
                 href={`/dashboard?truck=${truck.id}`}
@@ -518,53 +656,25 @@ export function TourPlanner({
               </Link>
             )}
           </div>
-          {onDateChange !== undefined && (
-            <label className="mt-2 flex items-center gap-2 text-xs font-medium text-slate-600">
-              Tag
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => {
-                  if (e.target.value !== "") onDateChange(e.target.value);
-                }}
-                className={cn(inputClass, "w-40 py-1.5")}
-              />
-            </label>
-          )}
-          <KeyFigures
+          <TripSummary
+            startTime={startTime}
+            onStartTimeChange={setStartTime}
+            arrival={lastArrival === undefined ? null : Math.round(lastArrival)}
+            km={route === null ? null : route.distance / 1000}
+            schedule={schedule}
+            costs={
+              costs.total === null ? "offen" : `${formatDecimal(costs.total, 0)} €`
+            }
             isCalculating={isCalculating}
-            figures={[
-              [
-                "Strecke",
-                route === null
-                  ? null
-                  : `${formatDecimal(route.distance / 1000, 0)} km`,
-              ],
-              [
-                "Lenkzeit",
-                schedule === null ? null : formatHours(schedule.drivingMinutes),
-              ],
-              [
-                "Ankunft",
-                schedule === null
-                  ? null
-                  : formatClock(lastArrival % 1440),
-                lastDay === 0
-                  ? undefined
-                  : `+${lastDay} ${lastDay === 1 ? "Tag" : "Tage"}`,
-              ],
-              [
-                "Kosten",
-                route === null
-                  ? null
-                  : costs.total === null
-                    ? "offen"
-                    : `${formatDecimal(costs.total, 0)} €`,
-              ],
-            ]}
+            onShowCosts={() => setTab("costs")}
           />
-          {schedule !== null && <DrivingTimeBar schedule={schedule} />}
-          <div role="tablist" className="-mb-4 mt-3 flex gap-5">
+          {insights.trip !== null && (
+            <DayBand
+              parts={insights.trip.parts}
+              bans={insights.plan?.bans ?? []}
+            />
+          )}
+          <div role="tablist" className="mt-3 flex gap-0.5 rounded-lg bg-slate-100 p-0.5">
             {tabs.map(({ id, label }) => (
               <button
                 key={id}
@@ -573,13 +683,21 @@ export function TourPlanner({
                 aria-selected={tab === id}
                 onClick={() => setTab(id)}
                 className={cn(
-                  "border-b-2 pb-2.5 text-sm font-medium transition-colors",
+                  "flex flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-blue-600",
                   tab === id
-                    ? "border-blue-600 text-blue-700"
-                    : "border-transparent text-slate-500 hover:text-slate-900",
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900",
                 )}
               >
                 {label}
+                {id === "hints" && insights.alerts > 0 && (
+                  <span
+                    aria-label={`, ${insights.alerts} wichtige`}
+                    className="rounded-full bg-amber-200 px-1.5 text-[11px] font-semibold leading-4 tabular-nums text-amber-950"
+                  >
+                    {insights.alerts}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -616,7 +734,18 @@ export function TourPlanner({
           route={shownRoute}
           tollLines={tollLines}
           tollPoints={tollPoints}
-          fitKey={mapStops.map((s) => s.id).sort().join()}
+          fitKey={mapStops
+            .flatMap((s) => (mapSetIds.includes(s.id) ? [] : [s.id]))
+            .sort()
+            .join()}
+          trip={insights.trip}
+          points={insights.points}
+          focus={focus}
+          onSelectRoute={selectRoute}
+          onSelectPoint={handleSelectPoint}
+          onPullRoute={addVia}
+          menu={mapMenu}
+          isMenuOnClick={truck === null}
           isPicking={isPicking}
           onPick={handlePick}
           onMoveStop={handleMoveStop}
@@ -645,38 +774,61 @@ export function TourPlanner({
           <ScheduleWarnings schedule={schedule} lateCount={lateCount} />
         )}
 
+        {orderProblem !== null && (
+          <StatusMessage
+            tone="error"
+            title="Diese Reihenfolge ist nicht möglich"
+            action={{
+              label: "Verstanden",
+              onClick: () => setOrderProblem(null),
+            }}
+          >
+            {orderProblem}
+          </StatusMessage>
+        )}
+
+        {tab === "route" && (
+          <>
+            <FreeRouteForm
+              stops={placedStops}
+              near={coords.at(0) ?? null}
+              onSetEndpoint={setEndpoint}
+              onSetVia={(id, hit) => {
+                if (id === null) addStop(hit, "via");
+                else
+                  update(id, {
+                    address: hit.label,
+                    coord: hit.coord,
+                    lookup: null,
+                    isApproximate: hit.precision === "place",
+                  });
+              }}
+              onRemove={removeStop}
+              onReverse={() => applyOrder(reverseStops(stops))}
+            />
+            {alternatives}
+          </>
+        )}
+
         {tab === "stops" && (
           <>
-            <div className="flex items-center justify-between gap-2">
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
-                Abfahrt
-                <input
-                  type="time"
-                  value={startTime}
-                  onChange={(e) => {
-                    if (e.target.value !== "") setStartTime(e.target.value);
-                  }}
-                  className={cn(inputClass, "w-28 py-1.5")}
-                />
-              </label>
-              {stops.length > 2 && (
-                <button
-                  type="button"
-                  disabled={route === null || optimize.isPending}
-                  onClick={() => {
-                    if (route !== null) optimize.mutate(route);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
-                >
-                  {optimize.isPending ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Shuffle className="h-3.5 w-3.5" />
-                  )}
-                  Reihenfolge optimieren
-                </button>
-              )}
-            </div>
+            {stops.length > 2 && (
+              <button
+                type="button"
+                disabled={route === null || optimize.isPending}
+                onClick={() => {
+                  if (route !== null) optimize.mutate(route);
+                }}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+              >
+                {optimize.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Shuffle className="h-3.5 w-3.5" />
+                )}
+                Reihenfolge optimieren
+              </button>
+            )}
             {stops.length === 0 && (
               <StatusMessage
                 tone="info"
@@ -691,20 +843,8 @@ export function TourPlanner({
                 }
               >
                 {truck === null
-                  ? "Füge unten Start und Ziel hinzu."
+                  ? "Gib im Reiter „Route“ Start und Ziel ein."
                   : "Wähle Sendungen aus oder füge Stopps von Hand hinzu."}
-              </StatusMessage>
-            )}
-            {orderProblem !== null && (
-              <StatusMessage
-                tone="error"
-                title="Diese Reihenfolge ist nicht möglich"
-                action={{
-                  label: "Verstanden",
-                  onClick: () => setOrderProblem(null),
-                }}
-              >
-                {orderProblem}
               </StatusMessage>
             )}
             <DndContext
@@ -741,9 +881,23 @@ export function TourPlanner({
                       stop={stop}
                       number={i + 1}
                       isLast={i === placedStops.length - 1}
-                      nextLeg={route?.legs.at(i) ?? null}
-                      nextBreak={schedule?.entries.at(i + 1)?.breakMinutes ?? 0}
-                      getDayLabel={(day) => formatDate(addDays(date, day))}
+                      leg={
+                        <LegRow
+                          leg={route?.legs.at(i) ?? null}
+                          load={loads?.[i] ?? null}
+                          capacity={{
+                            kg: truck?.max_gewicht ?? 0,
+                            ldm: truck?.lademeter ?? 0,
+                          }}
+                          breaks={insights.breaks.filter(
+                            (pause) => pause.stopIndex === i + 1,
+                          )}
+                          alerts={insights.legAlerts.get(i + 1) ?? []}
+                          actions={breakActions}
+                          onShowHints={() => setTab("hints")}
+                        />
+                      }
+                      getDayLabel={getDayLabel}
                       entry={schedule?.entries[i] ?? null}
                       lookup={lookupStates[i]}
                       showApproximate={!isAllApproximate}
@@ -751,12 +905,13 @@ export function TourPlanner({
                         routeError?.code === "NoSegment" &&
                         routeError.stopIndex === i
                       }
+                      role={getRole(placedStops, i)}
+                      onHover={(isHovered) =>
+                        setHighlightedStop(isHovered ? stop.id : null)
+                      }
                       onChange={(changes) => update(stop.id, changes)}
                       onChangeType={(type) => handleChangeType(stop.id, type)}
-                      onRemove={() => {
-                        setOrderProblem(null);
-                        setStops(stops.filter((s) => s.id !== stop.id));
-                      }}
+                      onRemove={() => removeStop(stop.id)}
                       onRetry={() => void getLookup(stop)?.refetch()}
                     />
                   ))}
@@ -767,7 +922,8 @@ export function TourPlanner({
               <AddStop
                 type={newType}
                 onTypeChange={setChosenType}
-                onAdd={addStop}
+                near={coords.at(0) ?? null}
+                onAdd={(hit) => addStop(hit)}
                 isPicking={isPicking}
                 onTogglePicking={() => setIsPicking(!isPicking)}
               />
@@ -784,30 +940,7 @@ export function TourPlanner({
                 Stopp hinzufügen
               </button>
             )}
-            {routes.length > 1 && route !== null && (
-              <section>
-                <h2 className="mb-2 text-sm font-semibold text-slate-900">
-                  Alternativen
-                </h2>
-                <div className="space-y-1.5">
-                  {routes.map((r, i) => (
-                    <label
-                      key={i}
-                      className="flex cursor-pointer items-center gap-2 text-sm tabular-nums text-slate-700"
-                    >
-                      <input
-                        type="radio"
-                        name="alternative"
-                        checked={r === shownRoute}
-                        onChange={() => selectRoute(i)}
-                      />
-                      {formatDecimal(r.distance / 1000, 0)} km,{" "}
-                      {formatMinutes(r.duration / 60)}
-                    </label>
-                  ))}
-                </div>
-              </section>
-            )}
+            {truck !== null && alternatives}
             {isAllApproximate && (
               <p className="text-xs text-amber-700">
                 Die Sendungen haben keine Straße. Alle Stopps liegen in der
@@ -823,12 +956,30 @@ export function TourPlanner({
 
         {tab === "shipments" && (
           <ShipmentsTab
+            loads={loads ?? []}
+            capacity={{
+              kg: truck?.max_gewicht ?? 0,
+              ldm: truck?.lademeter ?? 0,
+            }}
             sendungen={sendungen}
             excludedIds={excludedIds}
             onToggle={toggleSendung}
             openSendungen={openSendungen}
             onAssign={canWrite ? handleAssign : null}
             isAssigning={assign.isPending}
+          />
+        )}
+
+        {tab === "hints" && (
+          <HintsTab
+            insights={insights}
+            breakActions={breakActions}
+            stops={placedStops}
+            isCalculating={isCalculating}
+            isToday={date === dayjs().format("YYYY-MM-DD")}
+            pricePerKm={parseGermanNumber(costFields.pricePerKm)}
+            onFocus={(coord) => setFocus({ coord })}
+            onSelectRoute={selectRoute}
           />
         )}
 
@@ -860,144 +1011,6 @@ export function TourPlanner({
   );
 }
 
-/** 403 → "6:43 h" */
-function formatHours(minutes: number): string {
-  const total = Math.round(minutes);
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")} h`;
-}
-
-function KeyFigures({
-  figures,
-  isCalculating,
-}: {
-  figures: [label: string, value: string | null, note?: string][];
-  isCalculating: boolean;
-}) {
-  return (
-    <dl
-      aria-busy={isCalculating}
-      className="mt-3 grid grid-cols-4 divide-x divide-slate-200 rounded-lg bg-slate-50 py-2"
-    >
-      {figures.map(([label, value, note]) => (
-        <div key={label} className="px-3">
-          <dt className="text-[11px] text-slate-500">{label}</dt>
-          <dd className="whitespace-nowrap text-sm font-semibold tabular-nums text-slate-900">
-            {value ??
-              (isCalculating ? (
-                <span className="my-1 block h-3 w-10 animate-pulse rounded bg-slate-200" />
-              ) : (
-                "–"
-              ))}
-            {note !== undefined && (
-              <span className="block text-[11px] font-normal text-slate-500">
-                {note}
-              </span>
-            )}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-/** Driving time against the 9 hours that are allowed on a normal day. */
-function DrivingTimeBar({ schedule }: { schedule: Schedule }) {
-  const { drivingMinutes, drivingStatus } = schedule;
-  const limit = DRIVING_RULES.dailyDrivingWarning;
-  const left = limit - drivingMinutes;
-  return (
-    <div className="mt-3">
-      <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-        <div
-          className={cn(
-            "h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none",
-            drivingStatus === "exceeded"
-              ? "bg-red-600"
-              : drivingStatus === "warning"
-                ? "bg-amber-500"
-                : "bg-emerald-600",
-          )}
-          style={{ width: `${Math.min(100, (drivingMinutes / limit) * 100)}%` }}
-        />
-      </div>
-      <p className="mt-1 text-[11px] tabular-nums text-slate-500">
-        {left >= 0
-          ? `Noch ${formatHours(left)} Lenkzeit bis zur 9-Stunden-Grenze`
-          : `${formatHours(-left)} über der 9-Stunden-Grenze`}
-      </p>
-    </div>
-  );
-}
-
-function ScheduleWarnings({
-  schedule,
-  lateCount,
-}: {
-  schedule: Schedule;
-  lateCount: number;
-}) {
-  return (
-    <>
-      {lateCount > 0 && (
-        <StatusMessage
-          tone="error"
-          title={
-            lateCount === 1
-              ? "Ein Zeitfenster wird verpasst"
-              : `${lateCount} Zeitfenster werden verpasst`
-          }
-        >
-          Starte früher, ändere die Reihenfolge oder passe das Zeitfenster an.
-        </StatusMessage>
-      )}
-      {schedule.drivingStatus === "warning" && (
-        <StatusMessage tone="warning" title="Lenkzeit ab 9 Stunden">
-          Mehr als 9 Stunden sind nur zweimal pro Woche erlaubt, höchstens 10.
-        </StatusMessage>
-      )}
-      {schedule.drivingStatus === "exceeded" && (
-        <StatusMessage tone="error" title="Lenkzeit nicht zulässig">
-          Die Tour liegt über 10 Stunden Lenkzeit. Teile sie auf mehrere Tage
-          oder Fahrer auf.
-        </StatusMessage>
-      )}
-    </>
-  );
-}
-
-function RouteErrorMessage({
-  error,
-  onRetry,
-}: {
-  error: RouteRequestError;
-  onRetry: () => void;
-}) {
-  if (error.code === "NoRoute")
-    return (
-      <StatusMessage tone="error" title="Keine Route gefunden">
-        Zwischen den Stopps gibt es keine Straßenverbindung. Prüfe, ob ein Stopp
-        am falschen Ort liegt.
-      </StatusMessage>
-    );
-  if (error.code === "NoSegment")
-    return (
-      <StatusMessage tone="error" title="Ein Stopp liegt an keiner Straße">
-        {error.stopIndex === undefined
-          ? "Verschiebe den Marker auf der Karte näher an eine Straße."
-          : `Verschiebe den Marker von Stopp ${error.stopIndex + 1} auf der Karte näher an eine Straße.`}
-      </StatusMessage>
-    );
-  return (
-    <StatusMessage
-      tone="error"
-      title="Routenserver nicht erreichbar"
-      action={{ label: "Erneut berechnen", onClick: onRetry }}
-    >
-      Deine Stopps bleiben erhalten. Versuche es in einer Minute erneut.
-    </StatusMessage>
-  );
-}
-
 /** The match if there is exactly one and it is as precise as the address. */
 function getClearHit(stop: Stop, hits: GeocodeHit[]): GeocodeHit | null {
   if (hits.length !== 1) return null;
@@ -1005,8 +1018,11 @@ function getClearHit(stop: Stop, hits: GeocodeHit[]): GeocodeHit | null {
   return isTooCoarse ? null : hits[0];
 }
 
-function addDays(date: string, days: number): string {
-  return new Date(Date.parse(date) + days * 86_400_000).toISOString();
+/** A free route starts now, at the next quarter of an hour. */
+function getNextDeparture(): string {
+  const now = dayjs();
+  const next = now.startOf("hour").add(Math.ceil((now.minute() + 1) / 15) * 15, "minute");
+  return next.isSame(now, "day") ? next.format("HH:mm") : "23:45";
 }
 
 const sumLate = (schedule: Schedule) =>

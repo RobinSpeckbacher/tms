@@ -21,11 +21,18 @@ export function formatWeight(kg: number | null | undefined): string {
 
 /** 1234.5 → "1.234,50" */
 export function formatDecimal(value: number, digits = 2): string {
-  return value.toLocaleString("de-DE", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
+  // Creating the format takes much longer than using it.
+  let format = decimalFormats.get(digits);
+  if (format === undefined) {
+    format = new Intl.NumberFormat("de-DE", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+    decimalFormats.set(digits, format);
+  }
+  return format.format(value);
 }
+const decimalFormats = new Map<number, Intl.NumberFormat>();
 
 /** 403 → "6 h 43 min" */
 export function formatMinutes(minutes: number): string {
