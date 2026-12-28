@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Truck } from "lucide-react";
+import {
+  BarChart3,
+  BrainCircuit,
+  DatabaseZap,
+  LayoutDashboard,
+  Map,
+  Truck,
+} from "lucide-react";
 import { cn } from "@/utils/cn";
 
 interface NavItem {
@@ -13,6 +20,10 @@ interface NavItem {
 
 const navigationItems: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { label: "Routing Map", href: "/routing", icon: Map },
+  { label: "KPI Tool", href: "/kpi", icon: BarChart3 },
+  { label: "EDI-Anbindung", href: "/edi", icon: DatabaseZap },
+  { label: "RAG Configuration", href: "/rag-config", icon: BrainCircuit },
 ];
 
 interface AppSidebarProps {
