@@ -17,8 +17,17 @@ and storage), TanStack Query, MUI Joy + Tailwind 4. UI text is German.
   data and owns all dialogs and slide-overs.
 - `hooks/` – React Query hooks, one file per table. They call Supabase directly
   from the browser. Row types (`Truck`, `SendungRow`, `VorlageRow`) live here.
-- `services/` – OSRM routing, Nominatim geocoding, distance, CMR PDF generation.
-  OSRM and Nominatim are public, rate-limited servers.
+- `features/routing/`, `lib/routing/`, `app/api/routing/`, `app/api/geocode/` –
+  route planner (MapLibre). Lists the trucks of the dashboard as tours; the URL
+  (`/routing?truck=<id>`) is its state. OSRM and Nominatim are public,
+  rate-limited servers and only called from the route handlers. The profile is
+  for cars, times are limited to 80 km/h (`config.ts`).
+  Saved routes live in `localStorage` (`savedRoute.ts`), the truck details of the
+  dashboard calculate with them. Toll rates are in `tollTariffs.ts` with their
+  source; the assistant's toll knowledge is generated from the same file.
+  Optional: `OSRM_URL`, `NOMINATIM_URL`, `NOMINATIM_USER_AGENT`,
+  `NEXT_PUBLIC_MAP_STYLE_URL`.
+- `services/` – browser clients of those route handlers, CMR PDF generation.
 - `lib/` – pure logic (recurrence, shipments from templates) and Supabase clients.
 - `lib/ai/`, `components/ai/`, `app/api/ai/` – chat assistant (Vercel AI SDK 7,
   OpenAI). Its docs ship in `node_modules/ai/docs`; read them, the API changed a

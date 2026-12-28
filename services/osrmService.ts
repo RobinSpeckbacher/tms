@@ -1,18 +1,18 @@
 /**
- * OSRM Service — wraps the public OSRM demo API.
- * Docs: https://project-osrm.org/docs/v5.5.1/api/
- *
- * Uses the Route Service to calculate the driving route through 2+ waypoints.
+ * Routing in the browser. Goes through /api/routing, which talks to OSRM and
+ * limits the driving time to truck speed.
  */
+import type {
+  Coord,
+  MatrixResult,
+  RouteLeg,
+  RouteResult,
+  RoutingErrorBody,
+  RoutingErrorCode,
+} from "@/lib/routing/types";
 
-const OSRM_BASE = 'https://router.project-osrm.org';
-
-export interface OsrmCoord {
-  /** Geographic longitude */
-  lon: number;
-  /** Geographic latitude */
-  lat: number;
-}
+export type OsrmCoord = Coord;
+export type OsrmLeg = RouteLeg;
 
 /** Formats metres → "X km" */
 export function formatDistance(metres: number): string {
@@ -27,14 +27,45 @@ export function formatDuration(seconds: number): string {
   return `${h}h ${m}m`;
 }
 
-/* ── Multi-waypoint route ──────────────────────────────────────────── */
-
-export interface OsrmLeg {
-  /** Distance in metres */
-  distance: number;
-  /** Duration in seconds */
-  duration: number;
+export class RouteRequestError extends Error {
+  constructor(
+    readonly code: RoutingErrorCode,
+    readonly stopIndex?: number,
+  ) {
+    super(code);
+  }
 }
+
+async function post<T>(path: string, body: unknown, signal?: AbortSignal) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (response.ok) return (await response.json()) as T;
+  const error = (await response.json().catch(() => null)) as
+    | RoutingErrorBody
+    | null;
+  throw new RouteRequestError(error?.error ?? "Unreachable", error?.stopIndex);
+}
+
+/** Routes through all points, the recommended one first. */
+export async function fetchRoutes(
+  coords: Coord[],
+  alternatives: boolean,
+  signal?: AbortSignal,
+): Promise<RouteResult[]> {
+  const { routes } = await post<{ routes: RouteResult[] }>(
+    "/api/routing/route",
+    { coords, alternatives },
+    signal,
+  );
+  return routes;
+}
+
+export const fetchMatrix = (coords: Coord[]) =>
+  post<MatrixResult>("/api/routing/table", { coords });
 
 export interface OsrmMultiRouteResult {
   /** Per-leg distance & duration (N-1 legs for N waypoints) */
@@ -45,46 +76,14 @@ export interface OsrmMultiRouteResult {
   duration: number;
 }
 
-/**
- * Multi-waypoint route — calculates a driving route through all waypoints
- * in a single OSRM request. Much more reliable than separate A→B calls.
- *
- * Waypoints are in [lon, lat] order (OsrmCoord).
- * Returns per-leg distances + total, or null on failure.
- */
+/** Distance and duration through all points, or null if there is no route. */
 export async function fetchMultiWaypointRoute(
   waypoints: OsrmCoord[],
 ): Promise<OsrmMultiRouteResult | null> {
   if (waypoints.length < 2) return null;
-
-  const coords = waypoints.map((w) => `${w.lon},${w.lat}`).join(';');
-
   try {
-    const res = await fetch(
-      `${OSRM_BASE}/route/v1/driving/${coords}?overview=false&steps=false`,
-    );
-    if (!res.ok) return null;
-
-    const data: {
-      code: string;
-      routes?: {
-        distance: number;
-        duration: number;
-        legs: { distance: number; duration: number }[];
-      }[];
-    } = await res.json();
-
-    if (data.code !== 'Ok' || !data.routes?.length) return null;
-
-    const route = data.routes[0];
-    return {
-      legs: route.legs.map((l) => ({
-        distance: l.distance,
-        duration: l.duration,
-      })),
-      distance: route.distance,
-      duration: route.duration,
-    };
+    const [{ legs, distance, duration }] = await fetchRoutes(waypoints, false);
+    return { legs, distance, duration };
   } catch {
     return null;
   }

@@ -3,10 +3,14 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { splitIntoKnowledgeChunks } from "../chunks";
 import { hasOpenAiKey } from "../config";
 import { embedChunks } from "../vector";
+import { tollKnowledge } from "./maut";
 import { customsKnowledge } from "./zoll";
 
 /** The hash changes with the text, so an edited document is stored again. */
-export const standardDocuments = customsKnowledge.map((document) => ({
+export const standardDocuments = [
+  ...customsKnowledge,
+  ...tollKnowledge,
+].map((document) => ({
   ...document,
   ref: `standard/${document.slug}@${createHash("sha256")
     .update(document.title + document.content)

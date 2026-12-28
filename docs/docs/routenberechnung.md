@@ -2,81 +2,46 @@
 sidebar_position: 7
 ---
 
-# Automatische Routen- und Kostenberechnung
+# Routenplanung
 
-Das TMS berechnet Routen und Transportkosten vollautomatisch – sobald einer Sendung ein Fahrzeug zugewiesen wird. Kein manuelles Nachschlagen, kein Taschenrechner.
+Unter **Routing Map** planst du die Touren der LKWs aus dem Dashboard: Reihenfolge, Zeitplan, Lenkzeit, Maut und Kosten.
 
----
+## Eine Tour planen
 
-## Wie funktioniert die Routenberechnung?
+1. Öffne **Routing Map**. Die Liste zeigt alle LKWs mit ihren Sendungen, nach Ladetag sortiert.
+2. Wähle einen LKW. Du kommst auch direkt aus dem Dashboard hierher: über **Route planen** in den Details des LKWs oder über das Routensymbol auf seiner Karte.
+3. Prüfe den Ablauf und klicke auf **Speichern**.
 
-Das TMS nutzt die Open-Source-Routing-Engine **OSRM** (Open Source Routing Machine), um für jedes Fahrzeug die optimale Route durch alle zugewiesenen Be- und Entladeorte zu berechnen.
+Das Dashboard rechnet danach mit der geplanten Route: Kilometer, Fahrzeit, Kosten und Marge in den Details des LKWs.
 
-### Ablauf im Hintergrund
+## Ablauf ändern
 
-1. **Geocodierung:** Jede eingetragene Adresse wird in GPS-Koordinaten (Breiten- und Längengrad) umgewandelt.
-2. **Routenanfrage:** Die Koordinaten aller Wegpunkte (in der festgelegten Reihenfolge) werden an OSRM übermittelt.
-3. **Streckenverlauf:** OSRM liefert die optimale Route als GeoJSON-Linie zurück.
-4. **Darstellung:** Die Linie wird als interaktiver Overlay auf der Leaflet-Karte angezeigt.
-5. **Distanz & Kosten:** Aus der Gesamtdistanz wird automatisch der Kostenwert errechnet.
+- **Reihenfolge:** Ziehe die Nummer eines Stopps. Mit der Tastatur: Leertaste, Pfeiltasten, Leertaste. Entladen vor dem Laden ist nicht möglich.
+- **Optimieren:** **Reihenfolge optimieren** schlägt eine bessere Reihenfolge vor. Sie gilt erst, wenn du sie übernimmst.
+- **Zeitfenster und Standzeit:** Klappe einen Stopp auf.
+- **Position:** Ziehe den Marker auf der Karte.
 
----
+## Sendungen auswählen
 
-## Routenberechnung auslösen
+Im Reiter **Sendungen** entscheidest du, was in die Route kommt.
 
-Die Berechnung erfolgt **automatisch** in folgenden Situationen:
+- Ohne Haken bleibt die Sendung am LKW, fehlt aber in der Route.
+- **Zuladen** weist dem LKW eine offene Sendung fest zu, auch im Dashboard.
 
-- Eine Sendung wird per Drag-and-Drop einem Fahrzeug zugewiesen.
-- Die Reihenfolge der Sendungen innerhalb eines Fahrzeugs wird geändert.
-- Eine Sendung wird aus der Disposition entfernt oder hinzugefügt.
+Ändern sich die Sendungen später im Dashboard, wird die Route als **Veraltet** markiert.
 
-Eine manuelle Auslösung ist nicht notwendig – das System reagiert in Echtzeit.
+## Lenkzeit
 
----
+Der Zeitplan enthält nach 4,5 Stunden Fahrt 45 Minuten Pause. Ab 9 Stunden Lenkzeit erscheint eine Warnung, über 10 Stunden ein Fehler. Grundlage ist die Verordnung (EG) Nr. 561/2006, vereinfacht. Tagesruhezeiten werden nicht eingeplant.
 
-## Streckendarstellung auf der Karte
+## Kosten und Maut
 
-Die berechnete Route wird auf der Karte wie folgt visualisiert:
+`Kilometer × Preis pro km + Fixkosten + Maut`
 
-| Element | Beschreibung |
-|---|---|
-| **Routenlinie** | Farbige Linie entlang der tatsächlichen Straßen |
-| **Startmarker** | Erster Beladepunkt des Fahrzeugs |
-| **Zwischenstopps** | Alle weiteren Be- und Entladeadressen als nummerierte Marker |
-| **Endmarker** | Letzter Entladepunkt der Tour |
-| **Popup** | Klick auf Marker oder Linie zeigt Adresse und Stoppdetails |
+Fehlt ein Wert, steht dort **offen**. Die Maut wird für Österreich und Deutschland geschätzt, für einen LKW mit 40 t, 5 Achsen und Euro VI zum Tagtarif. Ein eigener Betrag ersetzt die Schätzung. Für andere Länder musst du die Maut selbst eintragen.
 
----
+## Grenzen
 
-## Kostenberechnung
-
-Aus der ermittelten Gesamtdistanz berechnet das TMS automatisch die geschätzten Transportkosten.
-
-### Berechnungsgrundlage
-
-| Parameter | Beschreibung |
-|---|---|
-| **Distanz (km)** | Gesamtstrecke der Route, berechnet durch OSRM |
-| **Kostensatz (€/km)** | Hinterlegter oder konfigurierter Kilometersatz |
-| **Gesamtkosten** | `Distanz × Kostensatz` |
-
-Die berechneten Kosten werden im **Fahrzeug-Detailpanel** angezeigt und können für die Kalkulation des Verkaufspreises genutzt werden.
-
----
-
-## Anzeige im Fahrzeug-Detailpanel
-
-Das Detailpanel zeigt nach der Routenberechnung:
-
-- **Gesamtstrecke:** z. B. `342 km`
-- **Geschätzte Kosten:** z. B. `€ 478,80`
-- **Karte** mit vollständiger Routenlinie und allen Stopps
-- **Sendungsliste** in Reihenfolge der Tour
-
----
-
-## Hinweise & Grenzen
-
-- Die Routenberechnung basiert auf dem **Straßennetz** – Fährverbindungen oder Mautrouten können abweichen.
-- Bei fehlerhafter oder nicht geocodierbarer Adresse erscheint eine Fehlermeldung im Dispositionspanel.
-- Die Kosten sind **Schätzwerte** auf Basis der Distanz; Faktoren wie Maut, Treibstoffpreis oder Wartezeiten sind separat zu berücksichtigen.
+- Die Strecken stammen aus einem PKW-Profil. Höhen- und Gewichtsbeschränkungen werden nicht geprüft.
+- Gespeicherte Routen liegen nur im eigenen Browser. Kollegen sehen sie nicht.
+- Ohne Straße in der Sendung liegt ein Stopp in der Ortsmitte.

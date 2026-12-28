@@ -18,3 +18,23 @@ export function formatWeight(kg: number | null | undefined): string {
     ? `${(kg / 1000).toFixed(kg % 1000 === 0 ? 0 : 1)} t`
     : `${kg} kg`;
 }
+
+/** 1234.5 → "1.234,50" */
+export function formatDecimal(value: number, digits = 2): string {
+  return value.toLocaleString("de-DE", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+}
+
+/** 403 → "6 h 43 min" */
+export function formatMinutes(minutes: number): string {
+  const total = Math.round(minutes);
+  const hours = Math.floor(total / 60);
+  return hours === 0 ? `${total} min` : `${hours} h ${total % 60} min`;
+}
+
+/** "2026-12-31" → "31.12.2026" */
+export function formatDate(iso: string): string {
+  return iso.slice(0, 10).split("-").reverse().join(".");
+}

@@ -1,12 +1,8 @@
 /**
- * Geocoding Service — uses Nominatim (OpenStreetMap) to convert
- * PLZ + Ort + Land into geographic coordinates.
- *
- * Rate-limited to 1 req/s by Nominatim policy.
- * Results are cached in-memory to avoid repeated requests.
+ * Geocoding in the browser. Goes through /api/geocode, which talks to
+ * Nominatim and keeps its limit of one request per second for the whole app.
  */
-
-const NOMINATIM_BASE = "https://nominatim.openstreetmap.org";
+import type { AddressQuery, Coord, GeocodeHit } from "@/lib/routing/types";
 
 export interface GeocodingResult {
   lat: number;
@@ -14,109 +10,76 @@ export interface GeocodingResult {
   displayName: string;
 }
 
-// Simple in-memory cache: "plz|ort|land" → result
-const cache = new Map<string, GeocodingResult | null>();
+const STORAGE_KEY = "tms.geocode.v1";
+const MAX_STORED = 500;
 
-function cacheKey(plz: string, ort: string, land: string): string {
-  return `${plz}|${ort}|${land}`.toLowerCase();
-}
-
-// Rate limiter: Nominatim allows max 1 req/s.
-// We queue requests and process them sequentially with a delay.
-let lastRequestTime = 0;
-const NOMINATIM_MIN_INTERVAL = 1100; // ms between requests
-
-async function rateLimitedFetch(url: string, init?: RequestInit): Promise<Response> {
-  const now = Date.now();
-  const elapsed = now - lastRequestTime;
-  if (elapsed < NOMINATIM_MIN_INTERVAL) {
-    await new Promise((r) => setTimeout(r, NOMINATIM_MIN_INTERVAL - elapsed));
+/** Found addresses are kept in this browser. Nothing found is not stored. */
+function readStored(): Record<string, GeocodeHit[]> {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as Record<
+      string,
+      GeocodeHit[]
+    >;
+  } catch {
+    return {};
   }
-  lastRequestTime = Date.now();
-  return fetch(url, init);
 }
 
-// In-flight dedup: avoid parallel requests for the same location
-const inFlight = new Map<string, Promise<GeocodingResult | null>>();
+function store(key: string, hits: GeocodeHit[]) {
+  try {
+    const entries = Object.entries({ ...readStored(), [key]: hits });
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(Object.fromEntries(entries.slice(-MAX_STORED))),
+    );
+  } catch {
+    // Storage full or blocked: the server still has its own cache.
+  }
+}
 
-type NominatimItem = { lat: string; lon: string; display_name: string };
+async function request(
+  params: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<GeocodeHit[]> {
+  const key = new URLSearchParams(
+    Object.entries(params).filter(([, value]) => value !== ""),
+  ).toString();
+  const stored = readStored();
+  if (Object.hasOwn(stored, key)) return stored[key];
+
+  const response = await fetch(`/api/geocode?${key}`, { signal });
+  if (!response.ok) throw new Error(`Geocoding failed: ${response.status}`);
+  const { hits } = (await response.json()) as { hits: GeocodeHit[] };
+  if (hits.length > 0) store(key, hits);
+  return hits;
+}
+
+export const lookupAddress = (query: AddressQuery, signal?: AbortSignal) =>
+  request({ ...query }, signal);
+
+export const searchAddress = (q: string) => request({ q: q.trim() });
+
+export async function reverseGeocode({ lat, lon }: Coord): Promise<string | null> {
+  const hits = await request({ lat: lat.toFixed(5), lon: lon.toFixed(5) });
+  return hits[0]?.label ?? null;
+}
 
 /**
- * Geocode a location by postal code, city name, and country code.
- * Returns coordinates or null if not found.
+ * Best match for a town, or null if there is none. Only for the distance
+ * preview; the route planner lets the user choose between several matches.
  */
 export async function geocodeLocation(
   plz: string,
   ort: string,
   land: string = "AT",
 ): Promise<GeocodingResult | null> {
-  const key = cacheKey(plz, ort, land);
-  if (cache.has(key)) return cache.get(key)!;
-
-  // Dedup: if the same location is already being fetched, wait for it
-  if (inFlight.has(key)) return inFlight.get(key)!;
-
-  const promise = geocodeLocationInner(plz, ort, land, key);
-  inFlight.set(key, promise);
   try {
-    return await promise;
-  } finally {
-    inFlight.delete(key);
-  }
-}
-
-async function geocodeLocationInner(
-  plz: string,
-  ort: string,
-  land: string,
-  key: string,
-): Promise<GeocodingResult | null> {
-
-  const countryCode = land.length === 2 ? land.toLowerCase() : "";
-  const params = new URLSearchParams({
-    postalcode: plz,
-    city: ort,
-    format: "json",
-    limit: "1",
-  });
-  if (countryCode) params.set("countrycodes", countryCode);
-
-  try {
-    const res = await rateLimitedFetch(
-      `${NOMINATIM_BASE}/search?${params.toString()}`,
-      {
-        headers: {
-          "User-Agent": "TMS-Projekt/1.0",
-          "Accept-Language": "de",
-        },
-      },
-    );
-    if (!res.ok) {
-      cache.set(key, null);
-      return null;
-    }
-
-    const data = (await res.json()) as NominatimItem[];
-    if (!Array.isArray(data) || data.length === 0) {
-      cache.set(key, null);
-      return null;
-    }
-
-    const first = data[0];
-    if (first.lat.trim() === "" || first.lon.trim() === "" || first.display_name.trim() === "") {
-      cache.set(key, null);
-      return null;
-    }
-
-    const result: GeocodingResult = {
-      lat: parseFloat(first.lat),
-      lon: parseFloat(first.lon),
-      displayName: first.display_name,
-    };
-    cache.set(key, result);
-    return result;
-  } catch {
-    cache.set(key, null);
+    const hits = await request({ plz, city: ort, country: land });
+    if (hits.length === 0) return null;
+    const { coord, label } = hits[0];
+    return { ...coord, displayName: label };
+  } catch (error) {
+    console.error("Geocoding failed:", error);
     return null;
   }
 }

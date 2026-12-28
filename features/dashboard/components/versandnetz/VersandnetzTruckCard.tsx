@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   Clock,
@@ -12,6 +13,7 @@ import {
   User,
   Weight,
   X,
+  Route as RouteIcon,
 } from "lucide-react";
 import { useDepartment } from "@/components/providers/DepartmentProvider";
 import type { Truck } from "@/hooks/useTrucks";
@@ -205,6 +207,15 @@ export function TruckScheduleCard({
           <span className="font-bold text-slate-800 truncate">
             {truck.kennzeichen}
           </span>
+          <Link
+            href={`/routing?truck=${truck.id}`}
+            onClick={(event) => event.stopPropagation()}
+            title="Route planen"
+            aria-label={`Route für ${truck.kennzeichen} planen`}
+            className="ml-auto shrink-0 rounded p-0.5 text-slate-400 transition-colors hover:bg-blue-50 hover:text-blue-600"
+          >
+            <RouteIcon className="h-3 w-3" />
+          </Link>
         </div>
         <div className="flex items-center gap-0.5 text-[9px] text-slate-400 mt-0.5">
           <Clock className="h-2.5 w-2.5 shrink-0" />

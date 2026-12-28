@@ -96,7 +96,7 @@ Sendungen per Drag-and-Drop Fahrzeugen zuweisen. Sendungen sind farblich nach St
 
 ### 6. Automatische Routenberechnung
 
-Nach der Zuweisung berechnet TMS automatisch die optimale Route mithilfe der **OSRM**-Routing-Engine. Der berechnete Streckenverlauf wird als interaktiver Leaflet-Kartenoverlay dargestellt – inklusive Wegpunkten und Gesamtdistanz.
+Nach der Zuweisung berechnet TMS automatisch die optimale Route mithilfe der **OSRM**-Routing-Engine. Der berechnete Streckenverlauf wird als interaktiver Kartenoverlay dargestellt – inklusive Wegpunkten und Gesamtdistanz.
 
 ![Routenberechnung](assets/images/route-calculation.png)
 
@@ -130,7 +130,7 @@ Lieferfotos, CMR-Scans oder Schadensdokumentationen direkt an eine Sendung anhä
 | Authentifizierung | [Clerk](https://clerk.com/) |
 | Datenbank | [Supabase](https://supabase.com/) (PostgreSQL) |
 | UI-Komponenten | [MUI Joy](https://mui.com/joy-ui/getting-started/) + [Tailwind CSS 4](https://tailwindcss.com/) |
-| Karten | [Leaflet](https://leafletjs.com/) + [react-leaflet](https://react-leaflet.js.org/) |
+| Karten | [MapLibre GL](https://maplibre.org/) + [OpenFreeMap](https://openfreemap.org/) |
 | Routing-Engine | [OSRM](http://project-osrm.org/) |
 | Tabellen | [TanStack Table v8](https://tanstack.com/table) |
 | Server-State | [TanStack Query v5](https://tanstack.com/query) |
@@ -205,7 +205,7 @@ tms/
 ├── components/
 │   ├── common/          # Geteilte UI-Grundkomponenten
 │   ├── layout/          # AppShell, Sidebar, Header
-│   └── map/             # Leaflet-Karten-Wrapper
+│   └── routing/         # Routenplaner mit Karte
 ├── features/
 │   └── dashboard/       # Alle Dashboard-Feature-Module
 │       ├── components/  # Feature-spezifische Komponenten

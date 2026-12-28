@@ -36,7 +36,7 @@ Jede Sendungskachel zeigt:
 
 ### Rechte Seite – Interaktive Karte
 
-Die Leaflet-Karte zeigt:
+Die Karte zeigt:
 - **Fahrzeug-Marker** mit aktuellem GPS-Standort
 - **Routenlinien** (berechnet via OSRM) der disponierten Touren
 - **Wegpunkte** (Be- und Entladeorte) als Kartenmarkierungen

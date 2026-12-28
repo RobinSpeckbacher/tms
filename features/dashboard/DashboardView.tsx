@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect, useRef } from "react";
+import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import Versandnetz from "./components/Versandnetz";
 import ShipmentsTable from "./components/ShipmentsTable";
@@ -150,7 +151,11 @@ function Dashboard() {
     );
   const shipmentDialog = useDialog<SendungRow>();
   const sendungDetailDialog = useDialog<EnrichedSendung>();
-  const [detailTruckId, setDetailTruckId] = useState<string | null>(null);
+  // The route planner links to a truck with ?truck=<id>.
+  const searchParams = useSearchParams();
+  const [detailTruckId, setDetailTruckId] = useState<string | null>(() =>
+    searchParams.get("truck"),
+  );
   const [truckFormOpen, setTruckFormOpen] = useState(false);
   const [editTruck, setEditTruck] = useState<Truck | null>(null);
   const [vorlagenOpen, setVorlagenOpen] = useState(false);
@@ -598,8 +603,12 @@ function Dashboard() {
       <TruckDetailPanel
         truck={detailTruck}
         sendungen={detailSendungen}
-        open={detailTruckId !== null}
-        onClose={() => setDetailTruckId(null)}
+        open={detailTruck !== null}
+        onClose={() => {
+          setDetailTruckId(null);
+          if (searchParams.has("truck"))
+            window.history.replaceState(null, "", "/dashboard");
+        }}
         onEditTruck={(truck) => {
           setDetailTruckId(null);
           setEditTruck(truck);

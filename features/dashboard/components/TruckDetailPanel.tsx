@@ -20,7 +20,9 @@ import { useDepartment } from "@/components/providers/DepartmentProvider";
 import type { Truck } from "@/hooks/useTrucks";
 import type { SendungRow } from "@/hooks/useSendungen";
 import { generateCmrPdf } from "@/services/cmrService";
+import { getSavedRouteStatus, loadSavedRoute } from "@/lib/routing/savedRoute";
 import { hasText } from "@/utils/formatters";
+import { PlannedRouteSection } from "./truck-detail-panel/PlannedRouteSection";
 import { TruckRouteSummarySection } from "./truck-detail-panel/TruckRouteSummarySection";
 
 /* ── Helpers ──────────────────────────────────────────────────────── */
@@ -133,7 +135,16 @@ function TruckDetailPanelInner({
   onUnassignSendung: (sendungId: string) => void;
   onDropSendung: (truckId: string, sendungId: string) => void;
 }) {
-  const { canWrite } = useDepartment();
+  const { access, canWrite } = useDepartment();
+  const savedRoute = useMemo(
+    () => loadSavedRoute(access.tenant.id, truck.id),
+    [access.tenant.id, truck.id],
+  );
+  const routeStatus = getSavedRouteStatus(
+    savedRoute,
+    truck.ladedatum,
+    sendungen.filter((s) => s.status !== "storniert"),
+  );
   const [cmrLoading, setCmrLoading] = useState(false);
 
   const handleGenerateCmr = async () => {
@@ -415,11 +426,17 @@ function TruckDetailPanelInner({
           </div>
 
           {/* ── Route section ── */}
+          <PlannedRouteSection
+            truckId={truck.id}
+            saved={savedRoute}
+            status={routeStatus}
+          />
           <TruckRouteSummarySection
             sendungen={sendungen}
             preisProKilometer={truck.preis_pro_km}
             kosten={truck.kosten}
             standortOrt={truck.standort_ort}
+            planned={routeStatus === "saved" ? savedRoute : null}
           />
         </div>
       </div>

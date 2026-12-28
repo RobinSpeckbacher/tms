@@ -17,6 +17,9 @@
 /.next/
 /out/
 
+# copied from maplibre-gl by scripts/copy-map-worker.mjs
+/public/maplibre-gl-worker.mjs
+
 # production
 /build
 

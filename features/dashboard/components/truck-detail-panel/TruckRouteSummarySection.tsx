@@ -4,6 +4,10 @@ import { Loader2, Route } from "lucide-react";
 import type { SendungRow } from "@/hooks/useSendungen";
 import { useTruckRoute } from "@/hooks/useTruckRoute";
 import type { UseTruckRouteOptions } from "@/hooks/useTruckRoute";
+import { parseGermanNumber } from "@/lib/routing/costs";
+import { getPlannedCosts, toTruckRoute } from "@/lib/routing/plannedRoute";
+import type { SavedRoute } from "@/lib/routing/savedRoute";
+import { formatEuro } from "@/utils/formatters";
 
 function hasFiniteNumber(value: number | null | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -15,6 +19,8 @@ interface TruckRouteSummarySectionProps extends UseTruckRouteOptions {
   kosten?: number | null;
   /** Plain-text truck home base (city), forwarded as startLocation. */
   standortOrt?: string | null;
+  /** Route from the planner, used instead of an own calculation. */
+  planned: SavedRoute | null;
 }
 
 const labelBadgeRegex = /(.*) \(x(\d+) (Ladepunkte|Entladepunkte)\)$/;
@@ -35,6 +41,7 @@ export function TruckRouteSummarySection({
   preisProKilometer,
   kosten,
   standortOrt,
+  planned,
   startPosition,
   respectOrder,
 }: TruckRouteSummarySectionProps) {
@@ -47,17 +54,23 @@ export function TruckRouteSummarySection({
         }
       : null;
 
-  const { route, isLoading: routeLoading } = useTruckRoute(sendungen, {
+  const calculated = useTruckRoute(planned === null ? sendungen : [], {
     startLocation,
     startPosition,
     respectOrder,
   });
+  const route = planned === null ? calculated.route : toTruckRoute(planned);
+  const routeLoading = calculated.isLoading;
+  const plannedCosts = planned === null ? null : getPlannedCosts(planned);
 
   if (sendungen.length === 0) return null;
 
-  const preisProKmValue = hasFiniteNumber(preisProKilometer)
-    ? preisProKilometer
-    : 0;
+  const preisProKmValue =
+    planned !== null
+      ? (parseGermanNumber(planned.costs.pricePerKm) ?? 0)
+      : hasFiniteNumber(preisProKilometer)
+        ? preisProKilometer
+        : 0;
 
   const sumVerkaufspreis = sendungen.reduce((total, sendung) => {
     return hasFiniteNumber(sendung.verkaufspreis)
@@ -68,7 +81,9 @@ export function TruckRouteSummarySection({
   const kostenBasis = hasFiniteNumber(kosten)
     ? kosten
     : hasFiniteNumber(route?.totalKm)
-      ? preisProKmValue * route.totalKm
+      ? preisProKmValue * route.totalKm +
+        (plannedCosts?.toll ?? 0) +
+        (plannedCosts?.fixedCosts ?? 0)
       : 0;
 
   const marge = sumVerkaufspreis - kostenBasis;
@@ -77,7 +92,7 @@ export function TruckRouteSummarySection({
     <div className="px-4 py-3 border-t border-slate-200">
       <h3 className="flex items-center gap-1.5 text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">
         <Route className="h-3.5 w-3.5" />
-        Route
+        {planned === null ? "Route" : "Route laut Planung"}
       </h3>
 
       {routeLoading && (
@@ -233,6 +248,15 @@ export function TruckRouteSummarySection({
               <span className="font-bold">{marge.toFixed(2)} €</span>
             </div>
           </div>
+          {plannedCosts !== null && !hasFiniteNumber(kosten) && (
+            <p className="mt-1 text-[11px] text-slate-500">
+              {plannedCosts.toll === null
+                ? "Maut offen, nicht enthalten."
+                : `Kosten enthalten ${formatEuro(plannedCosts.toll)} Maut.`}
+              {plannedCosts.fixedCosts === null &&
+                " Fixkosten offen, nicht enthalten."}
+            </p>
+          )}
           {(sumVerkaufspreis === 0 || kostenBasis === 0) && (
             <p className="mt-1 text-[10px] text-slate-400">
               {sumVerkaufspreis === 0 ? "Keine Verkaufspreise erfasst." : ""}

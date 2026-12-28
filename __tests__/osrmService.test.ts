@@ -80,7 +80,6 @@ describe("fetchMultiWaypointRoute", () => {
   it("returns route data on success", async () => {
     (global.fetch as jest.Mock).mockResolvedValueOnce(
       mockResponse({
-        code: "Ok",
         routes: [
           {
             distance: 185_000,
@@ -105,9 +104,9 @@ describe("fetchMultiWaypointRoute", () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it("returns null when the API code is not Ok", async () => {
+  it("returns null when the API reports an error", async () => {
     (global.fetch as jest.Mock).mockResolvedValueOnce(
-      mockResponse({ code: "NoRoute", routes: [] }),
+      mockResponse({ error: "NoRoute" }, false),
     );
 
     const result = await fetchMultiWaypointRoute(viennaToLinz);
@@ -116,7 +115,7 @@ describe("fetchMultiWaypointRoute", () => {
 
   it("returns null when routes array is empty", async () => {
     (global.fetch as jest.Mock).mockResolvedValueOnce(
-      mockResponse({ code: "Ok", routes: [] }),
+      mockResponse({ routes: [] }),
     );
 
     const result = await fetchMultiWaypointRoute(viennaToLinz);
@@ -133,7 +132,6 @@ describe("fetchMultiWaypointRoute", () => {
   it("handles three waypoints and returns two legs", async () => {
     (global.fetch as jest.Mock).mockResolvedValueOnce(
       mockResponse({
-        code: "Ok",
         routes: [
           {
             distance: 300_000,
