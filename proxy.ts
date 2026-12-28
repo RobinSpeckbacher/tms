@@ -15,7 +15,7 @@ export default clerkMiddleware(async (auth, request) => {
   // action to the current page while it activates a session.
   if (request.method === "GET" && isAuthPage(request)) {
     const { userId } = await auth();
-    if (userId) {
+    if (userId !== null) {
       return NextResponse.redirect(new URL("/dashboard", request.url));
     }
   }
