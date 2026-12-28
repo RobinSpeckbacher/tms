@@ -2,7 +2,6 @@
 
 import { useState, useMemo } from "react";
 import dayjs from "dayjs";
-import type { CalendarEvent } from "@ilamy/calendar";
 import { Trash2 } from "lucide-react";
 
 import Button from "@mui/joy/Button";
@@ -24,6 +23,7 @@ import {
   useUpdateTruck,
   useDeleteTruck,
   useNextTruckRef,
+  type Truck,
 } from "@/hooks/useTrucks";
 import { useRelationen } from "@/hooks/useRelationen";
 import type { Unternehmen } from "@/hooks/useUnternehmen";
@@ -31,10 +31,8 @@ import type { Unternehmen } from "@/hooks/useUnternehmen";
 /* ── Types ─────────────────────────────────────────────────────────── */
 interface TruckFormProps {
   open?: boolean;
-  selectedEvent?: CalendarEvent | null;
-  onAdd?: (event: CalendarEvent) => void;
-  onUpdate?: (event: CalendarEvent) => void;
-  onDelete?: (event: CalendarEvent) => void;
+  /** Truck to edit; omit or pass null to create a new one. */
+  truck?: Truck | null;
   onClose: () => void;
 }
 
@@ -42,18 +40,12 @@ interface TruckFormProps {
 export default function TruckForm(props: TruckFormProps) {
   if (props.open !== true) return null;
 
-  const resetKey = `${props.selectedEvent?.id ?? "new"}`;
+  const resetKey = props.truck?.id ?? "new";
   return <TruckFormInner key={resetKey} {...props} />;
 }
 
-function TruckFormInner({
-  open,
-  selectedEvent,
-  onAdd,
-  onDelete,
-  onClose,
-}: TruckFormProps) {
-  const isEdit = selectedEvent?.id != null;
+function TruckFormInner({ open, truck, onClose }: TruckFormProps) {
+  const isEdit = truck != null;
   const { data: fahrzeugTypen = [] } = useFahrzeugTypen();
   const { data: nextRef = "" } = useNextTruckRef();
   const createTruck = useCreateTruck();
@@ -61,73 +53,31 @@ function TruckFormInner({
   const deleteTruck = useDeleteTruck();
 
   const initial = useMemo(() => {
-    if (selectedEvent) {
-      const ext = selectedEvent as unknown as Record<string, unknown>;
-      const truck = ext.truckData as Record<string, unknown> | undefined;
-      const s = dayjs(selectedEvent.start as unknown as string);
-
-      if (truck) {
-        // Editing an existing truck from DB
-        const entlade = truck.entladedatum as string | undefined;
-        return {
-          kennzeichen: (truck.kennzeichen as string) || "",
-          fraechter: (truck.fraechter as Unternehmen | null) || null,
-          fahrer: (truck.fahrer as string) || "",
-          telefonFahrer: (truck.telefon_fahrer as string) || "",
-          fahrzeugTyp: (truck.fahrzeug_typ_id as string) || "sattelzug",
-          bgColor: (truck.farbe as string) || "#155dfc",
-          ref: (truck.interne_ref as string) || nextRef,
-          kundenRef: (truck.kunden_ref as string) || "",
-          startDate: s.format("YYYY-MM-DD"),
-          startTime:
-            ((truck.ladezeit as string) || "").slice(0, 5) || s.format("HH:mm"),
-          entladedatum:
-            entlade != null && entlade.trim() !== ""
-              ? entlade
-              : s.format("YYYY-MM-DD"),
-          entladezeit:
-            ((truck.entladezeit as string) || "").slice(0, 5) || "17:00",
-          status:
-            (truck.status as TruckOperationalStatus | null | undefined) ??
-            "verfügbar",
-          relationId: (truck.relation_id as string) || "",
-          maxPaletten:
-            truck.max_paletten != null ? String(truck.max_paletten) : "",
-          maxGewicht:
-            truck.max_gewicht != null ? String(truck.max_gewicht) : "",
-          lademeter: truck.lademeter != null ? String(truck.lademeter) : "",
-          preisProKm:
-            truck.preis_pro_km != null ? String(truck.preis_pro_km) : "",
-          kosten: truck.kosten != null ? String(truck.kosten) : "",
-          standortPlz: (truck.standort_plz as string) || "",
-          standortOrt: (truck.standort_ort as string) || "",
-          standortLand: (truck.standort_land as string) || "AT",
-        };
-      }
-
+    if (truck) {
+      const entlade = truck.entladedatum;
       return {
-        kennzeichen: "",
-        fraechter: null as Unternehmen | null,
-        fahrer: selectedEvent.description ?? "",
-        telefonFahrer: "",
-        fahrzeugTyp: "sattelzug",
-        bgColor: selectedEvent.backgroundColor ?? "#155dfc",
-        ref: (ext.ref as string) || nextRef,
-        kundenRef: "",
-        startDate: s.format("YYYY-MM-DD"),
-        startTime: s.format("HH:mm"),
-        entladedatum: s.format("YYYY-MM-DD"),
-        entladezeit: "17:00",
-        status: "verfügbar" as TruckOperationalStatus,
-        relationId: "",
-        maxPaletten: "",
-        maxGewicht: "",
-        lademeter: "",
-        preisProKm: "",
-        kosten: "",
-        standortPlz: "",
-        standortOrt: "",
-        standortLand: "AT",
+        kennzeichen: truck.kennzeichen || "",
+        fraechter: (truck.fraechter as Unternehmen | null | undefined) ?? null,
+        fahrer: truck.fahrer || "",
+        telefonFahrer: truck.telefon_fahrer || "",
+        fahrzeugTyp: truck.fahrzeug_typ_id || "sattelzug",
+        bgColor: truck.farbe || "#155dfc",
+        ref: truck.interne_ref || nextRef,
+        kundenRef: truck.kunden_ref || "",
+        startDate: truck.ladedatum,
+        startTime: (truck.ladezeit || "").slice(0, 5) || "08:00",
+        entladedatum: entlade.trim() !== "" ? entlade : truck.ladedatum,
+        entladezeit: (truck.entladezeit || "").slice(0, 5) || "17:00",
+        status: (truck.status || "verfügbar") as TruckOperationalStatus,
+        relationId: truck.relation_id || "",
+        maxPaletten:
+          truck.max_paletten != null ? String(truck.max_paletten) : "",
+        maxGewicht: truck.max_gewicht != null ? String(truck.max_gewicht) : "",
+        lademeter: truck.lademeter != null ? String(truck.lademeter) : "",
+        preisProKm:
+          truck.preis_pro_km != null ? String(truck.preis_pro_km) : "",
+        kosten: truck.kosten != null ? String(truck.kosten) : "",
+        standortOrt: truck.standort_ort || "",
       };
     }
     return {
@@ -150,11 +100,9 @@ function TruckFormInner({
       lademeter: "",
       preisProKm: "",
       kosten: "",
-      standortPlz: "",
       standortOrt: "",
-      standortLand: "AT",
     };
-  }, [selectedEvent, nextRef]);
+  }, [truck, nextRef]);
 
   // ── Fahrzeug
   const [kennzeichen, setKennzeichen] = useState(initial.kennzeichen);
@@ -229,11 +177,9 @@ function TruckFormInner({
     };
 
     if (isEdit) {
-      const truckId = (selectedEvent as unknown as Record<string, string>)
-        .truckId;
       try {
         await toast.promise(
-          updateTruck.mutateAsync({ id: truckId, ...input }),
+          updateTruck.mutateAsync({ id: truck.id, ...input }),
           {
             pending: "Wird gespeichert…",
             success: "LKW wurde gespeichert",
@@ -246,31 +192,11 @@ function TruckFormInner({
       }
     } else {
       try {
-        const saved = await toast.promise(createTruck.mutateAsync(input), {
+        await toast.promise(createTruck.mutateAsync(input), {
           pending: "Wird erstellt…",
           success: "LKW wurde erstellt",
           error: "Fehler beim Erstellen",
         });
-        const start = dayjs(`${ladedatum}T${ladezeit || "08:00"}:00`);
-        const end = start.add(1, "hour");
-        const displayTitle = fraechter
-          ? `${kennzeichen} \u00b7 ${fraechter.name}`
-          : kennzeichen;
-
-        const event = {
-          id: `evt-${saved.id}`,
-          title: displayTitle,
-          description: fahrer,
-          start,
-          end,
-          allDay: false,
-          backgroundColor: bgColor,
-          color: "#fff",
-          ref: interneRef,
-          truckId: saved.id,
-        } as unknown as CalendarEvent;
-
-        onAdd?.(event);
         onClose();
       } catch {
         // error toast already shown by toast.promise
@@ -279,23 +205,17 @@ function TruckFormInner({
   };
 
   const handleDelete = async () => {
-    if (selectedEvent) {
-      const truckId = (selectedEvent as unknown as Record<string, string>)
-        .truckId;
-      if (truckId) {
-        try {
-          await toast.promise(deleteTruck.mutateAsync(truckId), {
-            pending: "Wird gelöscht…",
-            success: "LKW wurde gelöscht",
-            error: "Fehler beim Löschen",
-          });
-        } catch {
-          return;
-        }
-      }
-      onDelete?.(selectedEvent);
-      onClose();
+    if (!truck) return;
+    try {
+      await toast.promise(deleteTruck.mutateAsync(truck.id), {
+        pending: "Wird gelöscht…",
+        success: "LKW wurde gelöscht",
+        error: "Fehler beim Löschen",
+      });
+    } catch {
+      return;
     }
+    onClose();
   };
 
   const colorOptions = [

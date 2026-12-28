@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useMemo, useEffect, useRef } from "react";
-import dayjs from "dayjs";
 import { motion, AnimatePresence } from "motion/react";
 import Versandnetz from "./components/Versandnetz";
 import ShipmentsTable from "./components/ShipmentsTable";
@@ -14,11 +13,10 @@ import VorlagenSlideOver from "./components/VorlagenSlideOver";
 import { OpenShipmentCard } from "./dashboard-view/OpenShipmentCard";
 import { DashboardShipmentsPanelHeader } from "./dashboard-view/DashboardShipmentsPanelHeader";
 import { DashboardSelectionToolbar } from "./dashboard-view/DashboardSelectionToolbar";
-import type { CalendarEvent } from "@ilamy/calendar";
 import { LayoutGrid, List, TriangleAlert } from "lucide-react";
 import Button from "@mui/joy/Button";
 import { useDialog } from "@/hooks/useDialog";
-import { useTrucks } from "@/hooks/useTrucks";
+import { useTrucks, type Truck } from "@/hooks/useTrucks";
 import {
   useSendungen,
   useCancelSendung,
@@ -139,9 +137,7 @@ export function DashboardView() {
   const sendungDetailDialog = useDialog<EnrichedSendung>();
   const [detailTruckId, setDetailTruckId] = useState<string | null>(null);
   const [truckFormOpen, setTruckFormOpen] = useState(false);
-  const [editTruckEvent, setEditTruckEvent] = useState<CalendarEvent | null>(
-    null,
-  );
+  const [editTruck, setEditTruck] = useState<Truck | null>(null);
   const [vorlagenOpen, setVorlagenOpen] = useState(false);
   const { data: trucks = [], isLoading: trucksLoading } = useTrucks();
   const { data: truckSendungen = [] } = useTruckSendungen();
@@ -310,7 +306,7 @@ export function DashboardView() {
 
   const handleCreateTruck = () => {
     setTruckFormOpen(true);
-    setEditTruckEvent(null);
+    setEditTruck(null);
   };
 
   const detailTruck =
@@ -550,31 +546,8 @@ export function DashboardView() {
         open={detailTruckId !== null}
         onClose={() => setDetailTruckId(null)}
         onEditTruck={(truck) => {
-          // Build a CalendarEvent-like object for TruckForm
-          const truckLadezeit =
-            truck.ladezeit != null && truck.ladezeit.trim() !== ""
-              ? truck.ladezeit
-              : "08:00";
-          const truckFahrer =
-            truck.fahrer != null && truck.fahrer.trim() !== ""
-              ? truck.fahrer
-              : "";
-          const start = dayjs(`${truck.ladedatum}T${truckLadezeit}:00`);
-          const end = start.add(2, "hour");
-          const truckCalendarEvent = {
-            id: `truck-${truck.id}`,
-            title: truck.kennzeichen,
-            description: truckFahrer,
-            start,
-            end,
-            allDay: false,
-            backgroundColor: truck.farbe || "#155dfc",
-            color: "#fff",
-            truckId: truck.id,
-            truckData: truck,
-          } as unknown as CalendarEvent;
           setDetailTruckId(null);
-          setEditTruckEvent(truckCalendarEvent);
+          setEditTruck(truck);
           setTruckFormOpen(true);
         }}
         onUnassignSendung={handleUnassignSendung}
@@ -592,18 +565,10 @@ export function DashboardView() {
 
       <TruckForm
         open={truckFormOpen}
-        selectedEvent={editTruckEvent}
+        truck={editTruck}
         onClose={() => {
           setTruckFormOpen(false);
-          setEditTruckEvent(null);
-        }}
-        onAdd={() => {
-          setTruckFormOpen(false);
-          setEditTruckEvent(null);
-        }}
-        onUpdate={() => {
-          setTruckFormOpen(false);
-          setEditTruckEvent(null);
+          setEditTruck(null);
         }}
       />
 

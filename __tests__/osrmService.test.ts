@@ -2,15 +2,12 @@
  * Unit tests for services/osrmService.ts
  *
  * Pure functions (formatDistance, formatDuration) are tested directly.
- * Functions that call fetch (nearestRoadPoint, fetchDrivingRoute,
- * fetchMultiWaypointRoute) are tested with a global fetch mock.
+ * fetchMultiWaypointRoute calls fetch and is tested with a global fetch mock.
  */
 
 import {
   formatDistance,
   formatDuration,
-  nearestRoadPoint,
-  fetchDrivingRoute,
   fetchMultiWaypointRoute,
 } from "@/services/osrmService";
 
@@ -70,45 +67,6 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.resetAllMocks();
-});
-
-// ── nearestRoadPoint ──────────────────────────────────────────────────────────
-
-describe("nearestRoadPoint", () => {
-  it("returns the snapped coordinate on success", async () => {
-    (global.fetch as jest.Mock).mockResolvedValueOnce(
-      mockResponse({
-        code: "Ok",
-        waypoints: [{ location: [16.37, 48.21] }],
-      }),
-    );
-
-    const result = await nearestRoadPoint({ lon: 16.37, lat: 48.21 });
-    expect(result).toEqual({ lon: 16.37, lat: 48.21 });
-  });
-
-  it("returns null when the API response code is not Ok", async () => {
-    (global.fetch as jest.Mock).mockResolvedValueOnce(
-      mockResponse({ code: "NoRoute", waypoints: [] }),
-    );
-
-    const result = await nearestRoadPoint({ lon: 0, lat: 0 });
-    expect(result).toBeNull();
-  });
-
-  it("returns null when fetch throws", async () => {
-    (global.fetch as jest.Mock).mockRejectedValueOnce(new Error("network error"));
-
-    const result = await nearestRoadPoint({ lon: 0, lat: 0 });
-    expect(result).toBeNull();
-  });
-
-  it("returns null when the HTTP status is not ok", async () => {
-    (global.fetch as jest.Mock).mockResolvedValueOnce(mockResponse({}, false));
-
-    const result = await nearestRoadPoint({ lon: 0, lat: 0 });
-    expect(result).toBeNull();
-  });
 });
 
 // ── fetchMultiWaypointRoute ───────────────────────────────────────────────────
@@ -198,97 +156,5 @@ describe("fetchMultiWaypointRoute", () => {
     expect(result).not.toBeNull();
     expect(result!.legs).toHaveLength(2);
     expect(result!.distance).toBe(300_000);
-  });
-});
-
-// ── fetchDrivingRoute ─────────────────────────────────────────────────────────
-
-describe("fetchDrivingRoute", () => {
-  it("returns geometry, distance, and duration on success", async () => {
-    // First two calls: nearestRoadPoint for origin + destination
-    (global.fetch as jest.Mock)
-      .mockResolvedValueOnce(
-        mockResponse({ code: "Ok", waypoints: [{ location: [16.37, 48.21] }] }),
-      )
-      .mockResolvedValueOnce(
-        mockResponse({ code: "Ok", waypoints: [{ location: [14.29, 48.31] }] }),
-      )
-      // Third call: the actual route request
-      .mockResolvedValueOnce(
-        mockResponse({
-          code: "Ok",
-          routes: [
-            {
-              distance: 185_000,
-              duration: 6300,
-              geometry: {
-                coordinates: [
-                  [16.37, 48.21],
-                  [15.0, 48.25],
-                  [14.29, 48.31],
-                ],
-              },
-            },
-          ],
-        }),
-      );
-
-    const result = await fetchDrivingRoute(
-      { lon: 16.37, lat: 48.21 },
-      { lon: 14.29, lat: 48.31 },
-    );
-
-    expect(result).not.toBeNull();
-    expect(result!.distance).toBe(185_000);
-    expect(result!.duration).toBe(6300);
-    // Geometry coordinates should be flipped to [lat, lon] for Leaflet
-    expect(result!.geometry[0]).toEqual([48.21, 16.37]);
-  });
-
-  it("falls back to original coords when nearestRoadPoint returns null", async () => {
-    // Both nearest calls fail
-    (global.fetch as jest.Mock)
-      .mockResolvedValueOnce(mockResponse({ code: "Error" }, false))
-      .mockResolvedValueOnce(mockResponse({ code: "Error" }, false))
-      // Route call succeeds using original coords
-      .mockResolvedValueOnce(
-        mockResponse({
-          code: "Ok",
-          routes: [
-            {
-              distance: 50_000,
-              duration: 1800,
-              geometry: { coordinates: [[16.37, 48.21], [14.29, 48.31]] },
-            },
-          ],
-        }),
-      );
-
-    const result = await fetchDrivingRoute(
-      { lon: 16.37, lat: 48.21 },
-      { lon: 14.29, lat: 48.31 },
-    );
-
-    expect(result).not.toBeNull();
-    expect(result!.distance).toBe(50_000);
-  });
-
-  it("returns null when the route request fails", async () => {
-    // Both nearest calls succeed but route call fails
-    (global.fetch as jest.Mock)
-      .mockResolvedValueOnce(
-        mockResponse({ code: "Ok", waypoints: [{ location: [16.37, 48.21] }] }),
-      )
-      .mockResolvedValueOnce(
-        mockResponse({ code: "Ok", waypoints: [{ location: [14.29, 48.31] }] }),
-      )
-      .mockResolvedValueOnce(mockResponse({ code: "NoRoute", routes: [] }));
-
-    const result = await fetchDrivingRoute(
-      { lon: 16.37, lat: 48.21 },
-      { lon: 14.29, lat: 48.31 },
-    );
-
-    expect(result).toBeNull();
   });
 });

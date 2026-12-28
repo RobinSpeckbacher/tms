@@ -17,12 +17,10 @@ import { useRelationen } from "@/hooks/useRelationen";
 import { toast } from "react-toastify";
 import Button from "@mui/joy/Button";
 import Stack from "@mui/joy/Stack";
-import {
-  SendungVorlagenFormPanel,
-  SendungVorlagenListPanel,
-  TruckVorlagenFormPanel,
-  TruckVorlagenListPanel,
-} from "./vorlagen-slide-over/VorlagenPanels";
+import { SendungVorlagenFormPanel } from "./vorlagen-slide-over/SendungVorlageFormPanel";
+import { SendungVorlagenListPanel } from "./vorlagen-slide-over/SendungVorlageListPanel";
+import { TruckVorlagenFormPanel } from "./vorlagen-slide-over/TruckVorlageFormPanel";
+import { TruckVorlagenListPanel } from "./vorlagen-slide-over/TruckVorlageListPanel";
 import { useSendungVorlageFormState } from "./vorlagen-slide-over/useSendungVorlageFormState";
 import { useTruckVorlageFormState } from "./vorlagen-slide-over/useTruckVorlageFormState";
 
