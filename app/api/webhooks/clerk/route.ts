@@ -74,13 +74,18 @@ export async function POST(req: Request) {
       event.data;
     const email = getPrimaryEmail(email_addresses, primary_email_address_id);
 
-    const { error } = await supabase.from("users").insert({
-      id,
-      email,
-      first_name,
-      last_name,
-      avatar_url: image_url,
-    });
+    // Upsert so Svix retries/replays of the same event don't fail on the
+    // existing row (which would make Clerk retry indefinitely).
+    const { error } = await supabase.from("users").upsert(
+      {
+        id,
+        email,
+        first_name,
+        last_name,
+        avatar_url: image_url,
+      },
+      { onConflict: "id" },
+    );
 
     if (error) {
       console.error("Failed to insert user:", JSON.stringify(error));
