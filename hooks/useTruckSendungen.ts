@@ -1,6 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "@clerk/nextjs";
-import { createClient, createAuthClient } from "@/lib/supabase/client";
+import { useSupabase } from "./useSupabase";
 
 /* ── Types ─────────────────────────────────────────────────────────── */
 export interface TruckSendung {
@@ -9,18 +8,6 @@ export interface TruckSendung {
   sendung_id: string;
   position: number;
   created_at: string;
-}
-
-/* ── Helper ────────────────────────────────────────────────────────── */
-function useSupabase() {
-  const { getToken } = useAuth();
-  return async () => {
-    const token = await getToken();
-    if (typeof token === "string" && token.trim().length > 0) {
-      return createAuthClient(token);
-    }
-    return createClient();
-  };
 }
 
 /* ── Fetch all assignments ────────────────────────────────────────── */

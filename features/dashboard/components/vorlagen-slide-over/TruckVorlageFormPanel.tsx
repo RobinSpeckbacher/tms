@@ -1,7 +1,8 @@
 "use client";
 
 import UnternehmenAutocomplete from "@/components/common/UnternehmenAutocomplete";
-import { type VorlageRow, type RecurrenceType } from "@/hooks/useVorlagen";
+import type { VorlageRow } from "@/hooks/useVorlagen";
+import type { RecurrenceType } from "@/lib/recurrence";
 import type { Unternehmen } from "@/hooks/useUnternehmen";
 import Box from "@mui/joy/Box";
 import Button from "@mui/joy/Button";

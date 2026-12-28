@@ -19,6 +19,7 @@ import {
 import type { Truck } from "@/hooks/useTrucks";
 import type { SendungRow } from "@/hooks/useSendungen";
 import { generateCmrPdf } from "@/services/cmrService";
+import { hasText } from "@/utils/formatters";
 import { TruckRouteSummarySection } from "./truck-detail-panel/TruckRouteSummarySection";
 
 /* ── Helpers ──────────────────────────────────────────────────────── */
@@ -39,10 +40,6 @@ function barColor(p: number) {
   if (p >= 90) return "#ef4444";
   if (p >= 70) return "#f59e0b";
   return "#22c55e";
-}
-
-function hasText(value: string | null | undefined): value is string {
-  return typeof value === "string" && value.trim().length > 0;
 }
 
 /* ── Props ────────────────────────────────────────────────────────── */

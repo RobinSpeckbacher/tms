@@ -1,21 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "@clerk/nextjs";
-import { createClient, createAuthClient } from "@/lib/supabase/client";
+import { useSupabase } from "./useSupabase";
 
 const BUCKET = "cmr-documents";
 const ALLOWED_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/tiff"];
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
-
-function useSupabase() {
-  const { getToken } = useAuth();
-  return async () => {
-    const token = await getToken();
-    if (typeof token === "string" && token.trim().length > 0) {
-      return createAuthClient(token);
-    }
-    return createClient();
-  };
-}
 
 /* ── Upload CMR ───────────────────────────────────────────────────── */
 export function useUploadCmr() {

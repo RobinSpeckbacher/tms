@@ -1,6 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "@clerk/nextjs";
-import { createClient, createAuthClient } from "@/lib/supabase/client";
+import { useSupabase } from "./useSupabase";
 
 /* ── Types ─────────────────────────────────────────────────────────── */
 export interface SendungRow {
@@ -57,17 +56,6 @@ export interface SendungInput {
   lademeter?: number | null;
   verkaufspreis?: number | null;
   status?: string;
-}
-
-/* ── Helper ────────────────────────────────────────────────────────── */
-function useSupabase() {
-  const { getToken } = useAuth();
-  return async () => {
-    const token = await getToken();
-    return token != null && token.trim() !== ""
-      ? createAuthClient(token)
-      : createClient();
-  };
 }
 
 /* ── Fetch all sendungen ──────────────────────────────────────────── */

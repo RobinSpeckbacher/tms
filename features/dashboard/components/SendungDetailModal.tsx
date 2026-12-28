@@ -16,7 +16,6 @@ import Image from "next/image";
 import type { EnrichedSendung } from "./ShipmentsTable";
 import {
   formatIsoDate,
-  hasTextValue,
   SendungDetailSectionHeader,
   sendungStatusColorMap,
   sendungStatusOptions,
@@ -25,6 +24,7 @@ import { SendungDetailInfoSections } from "./sendung-detail-modal/SendungDetailI
 import { useUploadCmr, useDeleteCmr, useGetCmrUrl } from "@/hooks/useCmr";
 import { useDeleteSendung, useUpdateSendung } from "@/hooks/useSendungen";
 import { useDistance } from "@/hooks/useDistance";
+import { hasText } from "@/utils/formatters";
 import { toast } from "react-toastify";
 import Button from "@mui/joy/Button";
 import Select from "@mui/joy/Select";
@@ -68,14 +68,14 @@ export default function SendungDetailModal({
 
   // Distance between Ladeort ↔ Entladeort
   const { distance, isLoading: distanceLoading } = useDistance(
-    hasTextValue(ladePlz) && hasTextValue(ladeOrt)
+    hasText(ladePlz) && hasText(ladeOrt)
       ? {
           plz: ladePlz,
           ort: ladeOrt,
           land: ladeLand,
         }
       : null,
-    hasTextValue(entladePlz) && hasTextValue(entladeOrt)
+    hasText(entladePlz) && hasText(entladeOrt)
       ? {
           plz: entladePlz,
           ort: entladeOrt,
@@ -88,12 +88,12 @@ export default function SendungDetailModal({
   const { data: previewUrl, isLoading: previewLoading } = useQuery({
     queryKey: ["cmr-preview", sendung?.id, sendung?.cmr_path],
     queryFn: () =>
-      hasTextValue(cmrPath) ? getCmrUrl(cmrPath) : Promise.resolve(null),
-    enabled: hasTextValue(cmrPath),
+      hasText(cmrPath) ? getCmrUrl(cmrPath) : Promise.resolve(null),
+    enabled: hasText(cmrPath),
   });
 
   const cmrFileName = sendung?.cmr_file_name;
-  const isPdf = hasTextValue(cmrFileName)
+  const isPdf = hasText(cmrFileName)
     ? cmrFileName.toLowerCase().endsWith(".pdf")
     : false;
 
@@ -135,7 +135,7 @@ export default function SendungDetailModal({
   const handleOpenCmr = useCallback(async () => {
     if (!sendung) return;
     const url = await getCmrUrl(sendung.id);
-    if (hasTextValue(url)) {
+    if (hasText(url)) {
       window.open(url, "_blank", "noopener,noreferrer");
     } else {
       toast.error("Datei nicht gefunden");
@@ -145,7 +145,7 @@ export default function SendungDetailModal({
   const handleStatusChange = useCallback(
     (_e: unknown, value: string | null) => {
       if (!sendung) return;
-      if (!hasTextValue(value)) return;
+      if (!hasText(value)) return;
 
       updateSendung.mutate(
         { id: sendung.id, status: value },
@@ -177,7 +177,7 @@ export default function SendungDetailModal({
 
   if (!sendung) return null;
 
-  const hasCmr = hasTextValue(sendung.cmr_path);
+  const hasCmr = hasText(sendung.cmr_path);
 
   const actions = (
     <>
@@ -379,7 +379,7 @@ export default function SendungDetailModal({
               <div className="flex items-center justify-center py-8">
                 <CircularProgress size="sm" />
               </div>
-            ) : hasTextValue(previewUrl) ? (
+            ) : hasText(previewUrl) ? (
               <div className="rounded-md overflow-hidden border border-[#0f172b]/10 bg-white">
                 {isPdf ? (
                   <iframe

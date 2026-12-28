@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useAuth } from "@clerk/nextjs";
-import { createClient, createAuthClient } from "@/lib/supabase/client";
+import { useSupabase } from "./useSupabase";
 
 export interface FahrzeugTyp {
   id: string;
@@ -8,13 +7,12 @@ export interface FahrzeugTyp {
 }
 
 export function useFahrzeugTypen() {
-  const { getToken } = useAuth();
+  const getSupabase = useSupabase();
 
   return useQuery<FahrzeugTyp[]>({
     queryKey: ["fahrzeug_typen"],
     queryFn: async () => {
-      const token = await getToken();
-      const supabase = token ? createAuthClient(token) : createClient();
+      const supabase = await getSupabase();
       const { data, error } = await supabase
         .from("fahrzeug_typen")
         .select("id, label")

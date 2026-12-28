@@ -1,9 +1,9 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "@clerk/nextjs";
-import { createClient, createAuthClient } from "@/lib/supabase/client";
+import { useSupabase } from "./useSupabase";
 import dayjs from "dayjs";
 import isoWeek from "dayjs/plugin/isoWeek";
 import { calculateExpectedDates, type RecurrenceType } from "@/lib/recurrence";
+import { buildSendungFromVorlage } from "@/lib/sendungFromVorlage";
 import type { VorlageRow } from "./useVorlagen";
 
 dayjs.extend(isoWeek);
@@ -57,15 +57,6 @@ export interface TruckVorlageInput {
   active?: boolean;
   // IDs of sendung_vorlagen to link to this truck vorlage
   linked_sendung_vorlage_ids?: string[];
-}
-
-/* ── Helper ────────────────────────────────────────────────────────── */
-function useSupabase() {
-  const { getToken } = useAuth();
-  return async () => {
-    const token = await getToken();
-    return token ? createAuthClient(token) : createClient();
-  };
 }
 
 /* ── Fetch all truck vorlagen with their linked sendung vorlagen ───── */
@@ -397,37 +388,12 @@ export function useGenerateRecurringTrucksWithShipments() {
             if (existingShipment) {
               shipmentId = existingShipment.id;
             } else {
-              const generatedReferenz = `V-${dayjs(loadingDate).format("YYYYMMDD")}-${linkedSendungVorlage.id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
-              const shipmentUnloadingDate = dayjs(loadingDate)
-                .add(linkedSendungVorlage.recurrence_offset_days ?? 0, "day")
-                .format("YYYY-MM-DD");
-
               const { data: createdShipment, error: shipmentCreationError } =
                 await supabase
                   .from("sendungen")
-                  .insert({
-                    referenz: generatedReferenz,
-                    vorlage_id: linkedSendungVorlage.id,
-                    kunde_id: linkedSendungVorlage.kunde_id,
-                    lade_plz: linkedSendungVorlage.lade_plz,
-                    lade_ort: linkedSendungVorlage.lade_ort,
-                    lade_adresse: linkedSendungVorlage.lade_adresse,
-                    lade_land: linkedSendungVorlage.lade_land,
-                    entlade_plz: linkedSendungVorlage.entlade_plz,
-                    entlade_ort: linkedSendungVorlage.entlade_ort,
-                    entlade_adresse: linkedSendungVorlage.entlade_adresse,
-                    entlade_land: linkedSendungVorlage.entlade_land,
-                    ladedatum: loadingDate,
-                    ladezeit: linkedSendungVorlage.recurrence_time_lade,
-                    entladedatum: shipmentUnloadingDate,
-                    entladezeit: linkedSendungVorlage.recurrence_time_entlade,
-                    gewicht: linkedSendungVorlage.gewicht,
-                    packungseinheit: linkedSendungVorlage.packungseinheit,
-                    anzahl: linkedSendungVorlage.anzahl,
-                    lademeter: linkedSendungVorlage.lademeter,
-                    verkaufspreis: linkedSendungVorlage.verkaufspreis,
-                    status: "offen",
-                  })
+                  .insert(
+                    buildSendungFromVorlage(linkedSendungVorlage, loadingDate),
+                  )
                   .select("id")
                   .single();
 

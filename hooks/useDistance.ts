@@ -4,6 +4,7 @@ import {
   type LocationInput,
   type DistanceResult,
 } from "@/services/distanceService";
+import { hasText } from "@/utils/formatters";
 
 /**
  * React hook to calculate driving distance between Ladeort and Entladeort.
@@ -21,9 +22,6 @@ export function useDistance(
   from: LocationInput | null,
   to: LocationInput | null,
 ) {
-  const hasText = (value: string | null | undefined) =>
-    typeof value === "string" && value.trim().length > 0;
-
   const enabled =
     from !== null &&
     to !== null &&

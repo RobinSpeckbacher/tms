@@ -11,14 +11,7 @@
  */
 
 import dayjs from "dayjs";
-
-// ---------------------------------------------------------------------------
-// The helper extracted as a pure function (mirrors what the hooks do inline).
-// ---------------------------------------------------------------------------
-
-function buildSendungReferenz(loadingDate: string, vorlageId: string): string {
-  return `V-${dayjs(loadingDate).format("YYYYMMDD")}-${vorlageId.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
-}
+import { buildSendungReferenz } from "../sendungFromVorlage";
 
 // ---------------------------------------------------------------------------
 // Format tests

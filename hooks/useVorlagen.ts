@@ -1,16 +1,8 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "@clerk/nextjs";
-import { createClient, createAuthClient } from "@/lib/supabase/client";
+import { useSupabase } from "./useSupabase";
 import dayjs from "dayjs";
-import {
-  calculateExpectedDates as _calculateExpectedDates,
-  type RecurrenceType as _RecurrenceType,
-} from "@/lib/recurrence";
-
-// Re-export from the pure utility module so existing imports keep working
-export type RecurrenceType = _RecurrenceType;
-export { _calculateExpectedDates as calculateExpectedDates };
-const calculateExpectedDates = _calculateExpectedDates;
+import { calculateExpectedDates, type RecurrenceType } from "@/lib/recurrence";
+import { buildSendungFromVorlage } from "@/lib/sendungFromVorlage";
 
 export interface VorlageRow {
   id: string;
@@ -69,15 +61,6 @@ export interface VorlageInput {
   lookahead_days?: number;
   skipped_dates?: string[];
   active?: boolean;
-}
-
-/* ── Helper ────────────────────────────────────────────────────────── */
-function useSupabase() {
-  const { getToken } = useAuth();
-  return async () => {
-    const token = await getToken();
-    return token ? createAuthClient(token) : createClient();
-  };
 }
 
 /* ── Fetch all sendung vorlagen ───────────────────────────────────── */
@@ -243,38 +226,10 @@ export function useGenerateRecurringSendungen() {
         for (const loadingDate of expectedLoadingDates) {
           if (alreadyGeneratedDates.has(loadingDate)) continue;
 
-          const unloadingDate = dayjs(loadingDate)
-            .add(vorlage.recurrence_offset_days ?? 0, "day")
-            .format("YYYY-MM-DD");
-
-          const generatedReferenz = `V-${dayjs(loadingDate).format("YYYYMMDD")}-${vorlage.id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
-
           // Use upsert on (vorlage_id, ladedatum) to be idempotent: a second
           // concurrent run or a page-refresh click will not cause a duplicate-key error.
           await supabase.from("sendungen").upsert(
-            {
-              referenz: generatedReferenz,
-              vorlage_id: vorlage.id,
-              kunde_id: vorlage.kunde_id,
-              lade_plz: vorlage.lade_plz,
-              lade_ort: vorlage.lade_ort,
-              lade_adresse: vorlage.lade_adresse,
-              lade_land: vorlage.lade_land,
-              entlade_plz: vorlage.entlade_plz,
-              entlade_ort: vorlage.entlade_ort,
-              entlade_adresse: vorlage.entlade_adresse,
-              entlade_land: vorlage.entlade_land,
-              ladedatum: loadingDate,
-              ladezeit: vorlage.recurrence_time_lade,
-              entladedatum: unloadingDate,
-              entladezeit: vorlage.recurrence_time_entlade,
-              gewicht: vorlage.gewicht,
-              packungseinheit: vorlage.packungseinheit,
-              anzahl: vorlage.anzahl,
-              lademeter: vorlage.lademeter,
-              verkaufspreis: vorlage.verkaufspreis,
-              status: "offen",
-            },
+            buildSendungFromVorlage(vorlage, loadingDate),
             { onConflict: "vorlage_id,ladedatum", ignoreDuplicates: true },
           );
 

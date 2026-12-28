@@ -8,6 +8,7 @@ import Button from "@mui/joy/Button";
 import Checkbox from "@mui/joy/Checkbox";
 import { FileCheck, FileX, CircleX } from "lucide-react";
 import { DataTable } from "@/components/common/DataTable";
+import { formatEuro, formatWeight, hasText } from "@/utils/formatters";
 import { toast } from "react-toastify";
 
 /* ── Enriched row with carrier/cost from truck assignment ────────── */
@@ -31,26 +32,6 @@ function formatDate(iso: string) {
     month: "2-digit",
     year: "numeric",
   });
-}
-
-function eur(value: number | null | undefined) {
-  if (value == null) return "—";
-  return value.toLocaleString("de-DE", {
-    style: "currency",
-    currency: "EUR",
-    minimumFractionDigits: 2,
-  });
-}
-
-function weight(kg: number | null | undefined) {
-  if (kg == null) return "—";
-  return kg >= 1000
-    ? `${(kg / 1000).toFixed(kg % 1000 === 0 ? 0 : 1)} t`
-    : `${kg} kg`;
-}
-
-function hasText(value: string | null | undefined): value is string {
-  return typeof value === "string" && value.trim().length > 0;
 }
 
 const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
@@ -313,7 +294,7 @@ export default function ShipmentsTable({
         accessorFn: (row) => row.gewicht ?? row.lademeter ?? null,
         cell: ({ row: { original } }) => {
           const parts: string[] = [];
-          if (original.gewicht != null) parts.push(weight(original.gewicht));
+          if (original.gewicht != null) parts.push(formatWeight(original.gewicht));
           if (original.lademeter != null)
             parts.push(`${original.lademeter} ldm`);
           return (
@@ -324,7 +305,7 @@ export default function ShipmentsTable({
         },
         footer: () => (
           <span>
-            {weight(totals.totalGewicht)} · {totals.totalLdm.toFixed(2)} ldm
+            {formatWeight(totals.totalGewicht)} · {totals.totalLdm.toFixed(2)} ldm
           </span>
         ),
       },
@@ -344,7 +325,7 @@ export default function ShipmentsTable({
             <span
               className={`font-medium ${v >= 0 ? "text-emerald-600" : "text-red-600"}`}
             >
-              {eur(v)}
+              {formatEuro(v)}
             </span>
           );
         },
@@ -355,10 +336,10 @@ export default function ShipmentsTable({
                 totals.totalMarge >= 0 ? "text-emerald-600" : "text-red-600"
               }
             >
-              Σ {eur(totals.totalMarge)}
+              Σ {formatEuro(totals.totalMarge)}
             </div>
             <div className="text-[0.65rem] font-normal text-[#57688e]">
-              Ø {eur(totals.avgMarge)}
+              Ø {formatEuro(totals.avgMarge)}
             </div>
           </div>
         ),

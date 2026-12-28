@@ -11,11 +11,8 @@ import Typography from "@mui/joy/Typography";
 import Button from "@mui/joy/Button";
 import Chip from "@mui/joy/Chip";
 import { X } from "lucide-react";
-import {
-  calculateExpectedDates,
-  type VorlageRow,
-  type RecurrenceType,
-} from "@/hooks/useVorlagen";
+import type { VorlageRow } from "@/hooks/useVorlagen";
+import { calculateExpectedDates, type RecurrenceType } from "@/lib/recurrence";
 import type { TruckVorlageRow } from "@/hooks/useTruckVorlagen";
 
 export const focusedInputSx = {

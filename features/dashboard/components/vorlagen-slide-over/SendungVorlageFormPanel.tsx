@@ -2,7 +2,7 @@
 
 import PlzOrtInput from "@/components/common/PlzOrtInput";
 import UnternehmenAutocomplete from "@/components/common/UnternehmenAutocomplete";
-import { type RecurrenceType } from "@/hooks/useVorlagen";
+import type { RecurrenceType } from "@/lib/recurrence";
 import type { Unternehmen } from "@/hooks/useUnternehmen";
 import Box from "@mui/joy/Box";
 import Divider from "@mui/joy/Divider";

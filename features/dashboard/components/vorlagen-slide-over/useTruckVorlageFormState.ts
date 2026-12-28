@@ -8,8 +8,8 @@ import {
 } from "@/hooks/useTruckVorlagen";
 import {
   type VorlageRow,
-  type RecurrenceType,
 } from "@/hooks/useVorlagen";
+import type { RecurrenceType } from "@/lib/recurrence";
 import type { Unternehmen } from "@/hooks/useUnternehmen";
 
 export function useTruckVorlageFormState() {

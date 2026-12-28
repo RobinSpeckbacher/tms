@@ -1,7 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
-import { useAuth } from "@clerk/nextjs";
-import { createClient, createAuthClient } from "@/lib/supabase/client";
+import { useSupabase } from "./useSupabase";
 
 export interface Unternehmen {
   id: string;
@@ -20,7 +19,7 @@ export interface Unternehmen {
 
 /* ── Debounced search ─────────────────────────────────────────────── */
 export function useUnternehmenSearch(query: string, rolle?: string) {
-  const { getToken } = useAuth();
+  const getSupabase = useSupabase();
   const [debounced, setDebounced] = useState(query);
 
   useEffect(() => {
@@ -31,8 +30,7 @@ export function useUnternehmenSearch(query: string, rolle?: string) {
   return useQuery<Unternehmen[]>({
     queryKey: ["unternehmen", "search", debounced, rolle],
     queryFn: async () => {
-      const token = await getToken();
-      const supabase = token ? createAuthClient(token) : createClient();
+      const supabase = await getSupabase();
       let q = supabase
         .from("unternehmen")
         .select("id, kundennummer, name, rollen, email, telefon, ansprechpartner, adresse, plz, ort, land")
@@ -66,13 +64,12 @@ export interface CreateUnternehmenInput {
 }
 
 export function useCreateUnternehmen() {
-  const { getToken } = useAuth();
+  const getSupabase = useSupabase();
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (input: CreateUnternehmenInput) => {
-      const token = await getToken();
-      const supabase = token ? createAuthClient(token) : createClient();
+      const supabase = await getSupabase();
       const kundennummer = `KD-${Date.now().toString(36).toUpperCase()}`;
       const { data, error } = await supabase
         .from("unternehmen")

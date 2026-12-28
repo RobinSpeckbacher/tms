@@ -1,6 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "@clerk/nextjs";
-import { createClient, createAuthClient } from "@/lib/supabase/client";
+import { useSupabase } from "./useSupabase";
 
 /* ── Types ─────────────────────────────────────────────────────────── */
 export interface Truck {
@@ -60,18 +59,6 @@ export interface TruckInput {
   gesamtpreis?: number | null;
   kosten?: number | null;
   relation_id: string;
-}
-
-/* ── Helper ────────────────────────────────────────────────────────── */
-function useSupabase() {
-  const { getToken } = useAuth();
-  return async () => {
-    const token = await getToken();
-    if (typeof token === "string" && token.trim().length > 0) {
-      return createAuthClient(token);
-    }
-    return createClient();
-  };
 }
 
 /* ── Next unique reference (preview only — actual ref assigned server-side) ── */

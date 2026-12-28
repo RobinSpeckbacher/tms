@@ -2,6 +2,7 @@
 
 import { Pencil, RefreshCw, Trash2, Truck } from "lucide-react";
 import type { TruckVorlageRow } from "@/hooks/useTruckVorlagen";
+import { hasText } from "@/utils/formatters";
 import Box from "@mui/joy/Box";
 import Chip from "@mui/joy/Chip";
 import IconButton from "@mui/joy/IconButton";
@@ -71,9 +72,6 @@ export function TruckVorlagenListPanel({
       </Box>
     );
   }
-
-  const hasText = (value: string | null | undefined) =>
-    typeof value === "string" && value.trim().length > 0;
 
   return (
     <Stack spacing={1.5}>

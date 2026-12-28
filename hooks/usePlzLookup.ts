@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useAuth } from "@clerk/nextjs";
-import { createClient, createAuthClient } from "@/lib/supabase/client";
+import { useSupabase } from "./useSupabase";
 
 export interface PlzEntry {
   id: string;
@@ -14,13 +13,12 @@ export interface PlzEntry {
  * Returns matching { plz, ort, land } rows.
  */
 export function usePlzLookup(query: string) {
-  const { getToken } = useAuth();
+  const getSupabase = useSupabase();
 
   return useQuery<PlzEntry[]>({
     queryKey: ["plz_verzeichnis", query],
     queryFn: async () => {
-      const token = await getToken();
-      const supabase = token ? createAuthClient(token) : createClient();
+      const supabase = await getSupabase();
       const { data, error } = await supabase
         .from("plz_verzeichnis")
         .select("id, plz, ort, land")
@@ -40,13 +38,12 @@ export function usePlzLookup(query: string) {
  * Returns matching { plz, ort, land } rows.
  */
 export function useOrtLookup(query: string) {
-  const { getToken } = useAuth();
+  const getSupabase = useSupabase();
 
   return useQuery<PlzEntry[]>({
     queryKey: ["plz_verzeichnis_ort", query],
     queryFn: async () => {
-      const token = await getToken();
-      const supabase = token ? createAuthClient(token) : createClient();
+      const supabase = await getSupabase();
       const { data, error } = await supabase
         .from("plz_verzeichnis")
         .select("id, plz, ort, land")

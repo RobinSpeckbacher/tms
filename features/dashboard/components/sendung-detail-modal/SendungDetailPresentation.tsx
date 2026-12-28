@@ -24,28 +24,6 @@ export function formatIsoDateTime(
   return `${dateLabel} ${normalizedTime.slice(0, 5)}`;
 }
 
-export function hasTextValue(
-  value: string | null | undefined,
-): value is string {
-  return typeof value === "string" && value.trim().length > 0;
-}
-
-export function formatEuroValue(value: number | null | undefined) {
-  if (value == null) return "—";
-  return value.toLocaleString("de-DE", {
-    style: "currency",
-    currency: "EUR",
-    minimumFractionDigits: 2,
-  });
-}
-
-export function formatWeightValue(kgValue: number | null) {
-  if (kgValue == null) return "—";
-  return kgValue >= 1000
-    ? `${(kgValue / 1000).toFixed(kgValue % 1000 === 0 ? 0 : 1)} t`
-    : `${kgValue} kg`;
-}
-
 export const packagingUnitLabels: Record<string, string> = {
   europalette: "Europalette",
   industriepalette: "Industriepalette",

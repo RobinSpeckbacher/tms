@@ -11,11 +11,9 @@ import {
 } from "lucide-react";
 import type { EnrichedSendung } from "../ShipmentsTable";
 import type { DistanceResult } from "@/services/distanceService";
+import { formatEuro, formatWeight, hasText } from "@/utils/formatters";
 import {
-  formatEuroValue,
   formatIsoDateTime,
-  formatWeightValue,
-  hasTextValue,
   packagingUnitLabels,
   SendungDetailInfoRow,
   SendungDetailSectionHeader,
@@ -55,7 +53,7 @@ export function SendungDetailInfoSections({
           <p className="text-[0.65rem] text-[#57688e]">
             {sendung.lade_plz} {sendung.lade_land}
           </p>
-          {hasTextValue(sendung.lade_adresse) && (
+          {hasText(sendung.lade_adresse) && (
             <p className="text-[0.65rem] text-[#57688e]">
               {sendung.lade_adresse}
             </p>
@@ -74,7 +72,7 @@ export function SendungDetailInfoSections({
           <p className="text-[0.65rem] text-[#57688e]">
             {sendung.entlade_plz} {sendung.entlade_land}
           </p>
-          {hasTextValue(sendung.entlade_adresse) && (
+          {hasText(sendung.entlade_adresse) && (
             <p className="text-[0.65rem] text-[#57688e]">
               {sendung.entlade_adresse}
             </p>
@@ -120,13 +118,13 @@ export function SendungDetailInfoSections({
         <SendungDetailInfoRow
           icon={Weight}
           label="Gewicht"
-          value={formatWeightValue(sendung.gewicht)}
+          value={formatWeight(sendung.gewicht)}
         />
         <SendungDetailInfoRow
           icon={Layers}
           label="Packstücke"
           value={
-            sendung.anzahl != null && hasTextValue(sendung.packungseinheit)
+            sendung.anzahl != null && hasText(sendung.packungseinheit)
               ? `${sendung.anzahl} ${packagingUnitLabels[sendung.packungseinheit] ?? sendung.packungseinheit}`
               : "—"
           }
@@ -184,11 +182,11 @@ export function SendungDetailInfoSections({
         <SendungDetailInfoRow
           icon={Euro}
           label="VK"
-          value={formatEuroValue(sendung.verkaufspreis)}
+          value={formatEuro(sendung.verkaufspreis)}
         />
         <SendungDetailInfoRow
           label="EK"
-          value={formatEuroValue(sendung.einkaufspreis)}
+          value={formatEuro(sendung.einkaufspreis)}
         />
         <SendungDetailInfoRow
           label="Marge"
@@ -201,7 +199,7 @@ export function SendungDetailInfoSections({
                     : "text-red-600 font-medium"
                 }
               >
-                {formatEuroValue(margin)}
+                {formatEuro(margin)}
               </span>
             ) : (
               "—"
