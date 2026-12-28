@@ -3,14 +3,13 @@
 import { useSignUp } from "@clerk/nextjs";
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Mail, Lock, User, Building2 } from "lucide-react";
+import { useDashboardRedirect } from "@/hooks/useDashboardRedirect";
 
 type Stage = "register" | "verify";
 
 export default function SignUpPage() {
   const { signUp, fetchStatus } = useSignUp();
-  const router = useRouter();
   const [stage, setStage] = useState<Stage>("register");
 
   const [fullName, setFullName] = useState("");
@@ -21,23 +20,21 @@ export default function SignUpPage() {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
 
+  const { navigate, resumeExistingSession, isRedirecting } =
+    useDashboardRedirect(setError);
+
   const loading = fetchStatus === "fetching";
 
   async function handleRegister(e: React.BaseSyntheticEvent) {
     e.preventDefault();
     setError("");
 
-    const [firstName, ...rest] = fullName.trim().split(" ");
+    const [firstName, ...rest] = fullName.trim().split(/\s+/);
     const lastName = rest.join(" ");
 
-    // Step 1: create sign-up with email
-    const { error: e1 } = await signUp.create({ emailAddress: email });
-    if (e1) {
-      setError(e1.longMessage ?? e1.message);
-      return;
-    }
-
-    // Step 2: set password + name fields
+    // Step 1: create the sign-up with email, password and name fields.
+    // password() creates the sign-up itself; a preceding create() would start
+    // a second, separate sign-up attempt.
     const { error: e2 } = await signUp.password({
       password,
       emailAddress: email,
@@ -46,11 +43,12 @@ export default function SignUpPage() {
       unsafeMetadata: { company },
     });
     if (e2) {
+      if (await resumeExistingSession(e2)) return;
       setError(e2.longMessage ?? e2.message);
       return;
     }
 
-    // Step 3: send email verification code
+    // Step 2: send email verification code
     const { error: e3 } = await signUp.verifications.sendEmailCode();
     if (e3) {
       setError(e3.longMessage ?? e3.message);
@@ -64,28 +62,33 @@ export default function SignUpPage() {
     e.preventDefault();
     setError("");
 
-    // Step 4: verify email code
+    // Step 3: verify email code
     const { error: e1 } = await signUp.verifications.verifyEmailCode({ code });
     if (e1) {
+      if (await resumeExistingSession(e1)) return;
       setError(e1.longMessage ?? e1.message);
       return;
     }
 
-    // Step 5: finalize (activates session)
-    const { error: e2 } = await signUp.finalize({
-      navigate: ({ session, decorateUrl }) => {
-        if (session.currentTask) return;
-        const url = decorateUrl("/dashboard");
-        if (url.startsWith("http")) {
-          window.location.href = url;
-        } else {
-          router.push(url);
-        }
-      },
-    });
+    if (signUp.status !== "complete") {
+      const missing = [...signUp.missingFields, ...signUp.unverifiedFields];
+      setError(
+        missing.length > 0
+          ? `Sign-up is not complete. Missing: ${missing.join(", ")}`
+          : `Unexpected sign-up status: "${signUp.status}"`,
+      );
+      return;
+    }
+
+    // Step 4: finalize (activates session)
+    const { error: e2 } = await signUp.finalize({ navigate });
     if (e2) {
       setError(e2.longMessage ?? e2.message);
     }
+  }
+
+  if (isRedirecting) {
+    return <p className="text-sm text-[#57688e]">Redirecting to dashboard…</p>;
   }
 
   /* ── Verification stage ───────────────────────────────────────── */
@@ -141,7 +144,13 @@ export default function SignUpPage() {
         <p className="text-center text-sm text-[#57688e] mt-6">
           Wrong email?{" "}
           <button
-            onClick={() => setStage("register")}
+            type="button"
+            onClick={() => {
+              void signUp.reset();
+              setStage("register");
+              setError("");
+              setCode("");
+            }}
             className="text-[#155dfc] font-medium hover:underline"
           >
             Go back
@@ -263,6 +272,9 @@ export default function SignUpPage() {
           </Link>
           .
         </p>
+
+        {/* Clerk bot protection renders its CAPTCHA into this element */}
+        <div id="clerk-captcha" />
 
         {/* Error */}
         {error && (

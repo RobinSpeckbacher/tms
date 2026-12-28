@@ -3,69 +3,77 @@
 import { useAuth, useSignIn } from "@clerk/nextjs";
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Mail, Lock, ArrowRight } from "lucide-react";
+import { useDashboardRedirect } from "@/hooks/useDashboardRedirect";
 
 type Stage = "login" | "mfa";
+type MfaMethod = "email_code" | "totp";
 
 export default function SignInPage() {
   const { signIn, fetchStatus } = useSignIn();
-  const { isLoaded, isSignedIn } = useAuth();
-  const router = useRouter();
+  const { isLoaded } = useAuth();
   const [stage, setStage] = useState<Stage>("login");
+  const [mfaMethod, setMfaMethod] = useState<MfaMethod>("email_code");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [mfaCode, setMfaCode] = useState("");
   const [error, setError] = useState("");
 
+  const { navigate, resumeExistingSession, isRedirecting } =
+    useDashboardRedirect(setError);
+
   const loading = fetchStatus === "fetching" || !isLoaded;
 
   async function finalize() {
-    const { error } = await signIn.finalize({
-      navigate: ({ session, decorateUrl }) => {
-        if (session.currentTask) return;
-        const url = decorateUrl("/dashboard");
-        if (url.startsWith("http")) {
-          window.location.href = url;
-        } else {
-          router.push(url);
-        }
-      },
-    });
+    const { error } = await signIn.finalize({ navigate });
     if (error) setError(error.longMessage ?? error.message);
+  }
+
+  // Both a second factor and Clerk's "client trust" check (password sign-in
+  // from a new device) are completed with a code before the session is created.
+  async function startSecondFactor() {
+    const strategies = signIn.supportedSecondFactors.map((f) => f.strategy);
+
+    if (strategies.includes("email_code")) {
+      const { error: sendError } = await signIn.mfa.sendEmailCode();
+      if (sendError) {
+        setError(sendError.longMessage ?? sendError.message);
+        return;
+      }
+      setMfaMethod("email_code");
+      setStage("mfa");
+    } else if (strategies.includes("totp")) {
+      setMfaMethod("totp");
+      setStage("mfa");
+    } else {
+      setError(
+        "This account requires a verification method that is not supported here.",
+      );
+    }
   }
 
   async function handleLogin(e: React.BaseSyntheticEvent) {
     e.preventDefault();
     setError("");
 
-    if (isSignedIn) {
-      router.replace("/dashboard");
-      return;
-    }
-
-    if (!signIn) return;
-
     const { error: e1 } = await signIn.password({
       emailAddress: email,
       password,
     });
     if (e1) {
+      if (await resumeExistingSession(e1)) return;
       setError(e1.longMessage ?? e1.message);
       return;
     }
 
     if (signIn.status === "complete") {
       await finalize();
-    } else if (signIn.status === "needs_second_factor") {
-      // Send MFA email code then show verification input
-      const { error: e2 } = await signIn.mfa.sendEmailCode();
-      if (e2) {
-        setError(e2.longMessage ?? e2.message);
-        return;
-      }
-      setStage("mfa");
+    } else if (
+      signIn.status === "needs_second_factor" ||
+      signIn.status === "needs_client_trust"
+    ) {
+      await startSecondFactor();
     } else {
       setError(`Unexpected sign-in status: "${signIn.status}"`);
     }
@@ -75,10 +83,12 @@ export default function SignInPage() {
     e.preventDefault();
     setError("");
 
-    if (!signIn) return;
-
-    const { error: e1 } = await signIn.mfa.verifyEmailCode({ code: mfaCode });
+    const { error: e1 } =
+      mfaMethod === "totp"
+        ? await signIn.mfa.verifyTOTP({ code: mfaCode })
+        : await signIn.mfa.verifyEmailCode({ code: mfaCode });
     if (e1) {
+      if (await resumeExistingSession(e1)) return;
       setError(e1.longMessage ?? e1.message);
       return;
     }
@@ -90,17 +100,34 @@ export default function SignInPage() {
     }
   }
 
+  async function backToLogin() {
+    await signIn.reset();
+    setStage("login");
+    setError("");
+    setMfaCode("");
+  }
+
+  if (isRedirecting) {
+    return <p className="text-sm text-[#57688e]">Redirecting to dashboard…</p>;
+  }
+
   /* ── MFA stage ────────────────────────────────────────────────── */
   if (stage === "mfa") {
     return (
       <div className="w-full max-w-sm">
         <div className="mb-8">
           <h1 className="text-2xl font-bold text-[#0f172b]">
-            Check your email
+            {mfaMethod === "totp" ? "Enter your code" : "Check your email"}
           </h1>
           <p className="text-sm text-[#57688e] mt-1">
-            We sent a verification code to{" "}
-            <span className="font-medium text-[#0f172b]">{email}</span>.
+            {mfaMethod === "totp" ? (
+              "Enter the 6-digit code from your authenticator app."
+            ) : (
+              <>
+                We sent a verification code to{" "}
+                <span className="font-medium text-[#0f172b]">{email}</span>.
+              </>
+            )}
           </p>
         </div>
 
@@ -144,11 +171,8 @@ export default function SignInPage() {
         <p className="text-center text-sm text-[#57688e] mt-6">
           Wrong account?{" "}
           <button
-            onClick={() => {
-              setStage("login");
-              setError("");
-              setMfaCode("");
-            }}
+            type="button"
+            onClick={() => void backToLogin()}
             className="text-[#155dfc] font-medium hover:underline"
           >
             Go back
